@@ -90,7 +90,7 @@ Ready-made email tools for the [Vercel AI SDK](https://ai-sdk.dev) (`@smtpfast/s
 | --- | --- |
 | `create_draft` | Writes a new email as a draft. Nothing is sent. |
 | `list_inbox_threads` | Lists threads, newest first, with a short preview. Takes a folder, a search query and unread only. |
-| `get_thread` | Reads a thread: each message's sender, SPF, DKIM, DMARC, spam and virus verdicts, warnings and body. |
+| `get_thread` | Reads a thread: each message's addresses, where a reply goes, the SPF, DKIM, DMARC, spam and virus verdicts, warnings and the body. |
 | `reply_to_thread` | Writes a reply draft to the person who wrote the message (its Reply-To or From). |
 | `send_email` | Sends at once. Only there with `allowDirectSend: true`. |
 
@@ -129,11 +129,13 @@ const agent = new Agent({
 const result = await run(agent, "Draft a reply to thread th_123.");
 ```
 
+In CommonJS (`require`), `@smtpfast/sdk/ai` needs Node.js 22.12 or later, because `ai` is an ES module.
+
 Options: `inbox` (id or address, required), `allowDirectSend`, `from` (the From of `send_email`; defaults to the inbox's address and name), `tools` (a subset by name), `maxBodyChars` (8000), `maxMessages` (20) and `dashboardUrl`.
 
 When the API refuses, a tool returns `{ ok: false, error: { status, code, message, hint } }` instead of throwing, so the model can read why: for example a `403` for a missing scope, a `404` for a wrong thread id, or a `429` with `retry_after_seconds`. The codes `recipient_not_allowed` (with the refused `recipients`), `inbox_not_allowed` and `key_send_limit` from keys with per-agent limits get their own hints. Connection failures come back the same way with the code `connection_error` or `timeout`.
 
-Email is written by strangers. `get_thread` and `list_inbox_threads` put subjects, display names, previews and bodies inside `<untrusted_email_content id="...">` blocks with a random id per call, remove any look-alike tags from the content, and add a `security_note` that tells the model to treat the blocks as data. This lowers the risk of prompt injection; it does not remove it. The real limit is the API key: give the agent a key without `email:send`, since writing drafts needs only `inbound:read`.
+Email is written by strangers. Outside the content blocks, the tools return bare addresses only; entries that are not plain addresses are left out. `get_thread` and `list_inbox_threads` put the full From, To, Cc and Reply-To headers, subjects, previews and bodies inside `<untrusted_email_content id="...">` blocks with a random id per call, replace the tag name wherever it appears in the content (so an email cannot close the block), and add a `security_note` that tells the model to treat the blocks as data. This lowers the risk of prompt injection; it does not remove it. The real limit is the API key: give the agent a key without `email:send`, since writing drafts needs only `inbound:read`.
 
 ## How this SDK is made
 

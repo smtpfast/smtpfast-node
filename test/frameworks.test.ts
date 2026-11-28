@@ -3,7 +3,7 @@ import { generateText, stepCountIs, type ToolSet } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { Agent, type Tool as AgentTool } from "@openai/agents";
 import { SMTPfast } from "../src/index.js";
-import { smtpfastTools as aiTools } from "../src/ai.js";
+import { smtpfastTools as aiTools, type SMTPfastToolsOptions } from "../src/ai.js";
 import { smtpfastTools as agentTools } from "../src/openai-agents.js";
 import { json } from "./helpers.js";
 
@@ -39,6 +39,26 @@ describe("Vercel AI SDK", () => {
     // The model saw the tool's JSON schema.
     const sent = model.doGenerateCalls[0].tools?.map((t) => t.name).sort();
     expect(sent).toEqual(["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
+  });
+});
+
+describe("tool set types", () => {
+  it("follow the options", () => {
+    const client = new SMTPfast({ apiKey: "sf_test_key" });
+    const drafts = aiTools(client, { inbox: "a@b.dev" });
+    expectTypeOf(drafts).toHaveProperty("create_draft");
+    expectTypeOf(drafts).not.toHaveProperty("send_email");
+    expectTypeOf(aiTools(client, { inbox: "a@b.dev", allowDirectSend: true })).toHaveProperty("send_email");
+    const picked = aiTools(client, { inbox: "a@b.dev", tools: ["get_thread"] });
+    expectTypeOf<keyof typeof picked>().toEqualTypeOf<"get_thread">();
+    const options: SMTPfastToolsOptions = { inbox: "a@b.dev" };
+    const dynamic = aiTools(client, options);
+    expectTypeOf(dynamic.create_draft).toEqualTypeOf<(typeof drafts)["create_draft"] | undefined>();
+    // Each shape is accepted by generateText.
+    const accepts = (tools: ToolSet) => tools;
+    accepts(drafts);
+    accepts(picked);
+    accepts(dynamic);
   });
 });
 
