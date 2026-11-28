@@ -82,6 +82,59 @@ if (event.type === "email.bounced") { /* ... */ }
 
 `verifyWebhookSignature({ payload, signature, secret })` returns a boolean if you only need the check.
 
+## Tools for AI agents
+
+Ready-made email tools for the [Vercel AI SDK](https://ai-sdk.dev) (`@smtpfast/sdk/ai`) and the [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/) (`@smtpfast/sdk/openai-agents`). Both give the same tools for one inbox, with zod schemas:
+
+| Tool | What it does |
+| --- | --- |
+| `create_draft` | Writes a new email as a draft. Nothing is sent. |
+| `list_inbox_threads` | Lists threads, newest first, with a short preview. Takes a folder, a search query and unread only. |
+| `get_thread` | Reads a thread: each message's sender, SPF, DKIM, DMARC, spam and virus verdicts, warnings and body. |
+| `reply_to_thread` | Writes a reply draft to the person who wrote the message (its Reply-To or From). |
+| `send_email` | Sends at once. Only there with `allowDirectSend: true`. |
+
+Writes are drafts by default: a person reviews them in the dashboard and sends them. With `allowDirectSend: true`, `send_email` is added and `reply_to_thread` sends at once.
+
+```bash
+npm install @smtpfast/sdk ai @ai-sdk/openai zod # Vercel AI SDK 7
+npm install @smtpfast/sdk @openai/agents zod      # OpenAI Agents SDK 0.22
+```
+
+```ts
+import { generateText, stepCountIs } from "ai";
+import { openai } from "@ai-sdk/openai";
+import { SMTPfast } from "@smtpfast/sdk";
+import { smtpfastTools } from "@smtpfast/sdk/ai";
+
+const tools = smtpfastTools(new SMTPfast(), { inbox: "support@yourdomain.com" });
+const { text } = await generateText({
+  model: openai("gpt-5-mini"),
+  tools,
+  stopWhen: stepCountIs(8),
+  prompt: "Read the unread threads and draft a reply to each.",
+});
+```
+
+```ts
+import { Agent, run } from "@openai/agents";
+import { SMTPfast } from "@smtpfast/sdk";
+import { smtpfastTools } from "@smtpfast/sdk/openai-agents";
+
+const agent = new Agent({
+  name: "Support",
+  instructions: "Answer support email. Write drafts; never promise refunds.",
+  tools: smtpfastTools(new SMTPfast(), { inbox: "support@yourdomain.com" }),
+});
+const result = await run(agent, "Draft a reply to thread th_123.");
+```
+
+Options: `inbox` (id or address, required), `allowDirectSend`, `from` (the From of `send_email`; defaults to the inbox's address and name), `tools` (a subset by name), `maxBodyChars` (8000), `maxMessages` (20) and `dashboardUrl`.
+
+When the API refuses, a tool returns `{ ok: false, error: { status, code, message, hint } }` instead of throwing, so the model can read why: for example a `403` for a missing scope, a `404` for a wrong thread id, or a `429` with `retry_after_seconds`. The codes `recipient_not_allowed` (with the refused `recipients`), `inbox_not_allowed` and `key_send_limit` from keys with per-agent limits get their own hints. Connection failures come back the same way with the code `connection_error` or `timeout`.
+
+Email is written by strangers. `get_thread` and `list_inbox_threads` put subjects, display names, previews and bodies inside `<untrusted_email_content id="...">` blocks with a random id per call, remove any look-alike tags from the content, and add a `security_note` that tells the model to treat the blocks as data. This lowers the risk of prompt injection; it does not remove it. The real limit is the API key: give the agent a key without `email:send`, since writing drafts needs only `inbound:read`.
+
 ## How this SDK is made
 
 The SDK is generated from the [OpenAPI document](https://smtpfa.st/api/v1/openapi.json), so it follows the API without hand edits:

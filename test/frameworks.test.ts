@@ -1,0 +1,53 @@
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { generateText, stepCountIs, type ToolSet } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { Agent, type Tool as AgentTool } from "@openai/agents";
+import { SMTPfast } from "../src/index.js";
+import { smtpfastTools as aiTools } from "../src/ai.js";
+import { smtpfastTools as agentTools } from "../src/openai-agents.js";
+import { json } from "./helpers.js";
+
+const usage = {
+  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 5, text: 5, reasoning: 0 },
+};
+
+describe("Vercel AI SDK", () => {
+  it("plugs into generateText({ tools }) and runs a tool call", async () => {
+    const client = new SMTPfast({
+      apiKey: "sf_test_key",
+      fetch: (async () => json({ object: "list", has_more: false, data: [] })) as typeof fetch,
+    });
+    const tools = aiTools(client, { inbox: "support@acme.dev" });
+    expectTypeOf(tools).toMatchTypeOf<ToolSet>();
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        {
+          content: [{ type: "tool-call", toolCallId: "call_1", toolName: "list_inbox_threads", input: JSON.stringify({ unread_only: true }) }],
+          finishReason: { unified: "tool-calls", raw: undefined },
+          usage,
+          warnings: [],
+        },
+        { content: [{ type: "text", text: "No new mail." }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] },
+      ],
+    });
+    const result = await generateText({ model, tools, prompt: "Any new mail?", stopWhen: stepCountIs(3) });
+    expect(result.text).toBe("No new mail.");
+    const toolResult = result.steps[0].toolResults[0];
+    expect(toolResult.toolName).toBe("list_inbox_threads");
+    expect(toolResult.output).toMatchObject({ ok: true, threads: [], next_cursor: null });
+    // The model saw the tool's JSON schema.
+    const sent = model.doGenerateCalls[0].tools?.map((t) => t.name).sort();
+    expect(sent).toEqual(["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
+  });
+});
+
+describe("OpenAI Agents SDK", () => {
+  it("plugs into new Agent({ tools })", () => {
+    const client = new SMTPfast({ apiKey: "sf_test_key" });
+    const tools = agentTools(client, { inbox: "support@acme.dev", allowDirectSend: true });
+    expectTypeOf(tools).toMatchTypeOf<AgentTool[]>();
+    const agent = new Agent({ name: "Support", instructions: "Answer support email.", tools });
+    expect(agent.tools.map((t) => t.name)).toEqual(["send_email", "create_draft", "list_inbox_threads", "get_thread", "reply_to_thread"]);
+  });
+});
