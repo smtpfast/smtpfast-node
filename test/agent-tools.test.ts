@@ -244,6 +244,20 @@ describe("get_thread", () => {
     expect(out.subject).toContain("Refund for order 1041");
   });
 
+  it("keeps the headers in one block, then one blank line, then the body", async () => {
+    // No Cc and no Reply-To, as in most mail: their empty lines must not split the headers.
+    const plain = { ...INBOUND, cc: [], reply_to: [], attachments: [], text: "Hi,\n\nwhere is my invoice?\n" };
+    const { client } = routed({
+      [`GET /v1/inboxes/${INBOX}/threads/th_1`]: json(THREAD),
+      [`GET /v1/inboxes/${INBOX}/threads/th_1/emails`]: json({ has_more: false, data: [plain] }),
+    });
+    const out = (await aiExec(aiTools(client, { inbox: INBOX }), "get_thread", { thread_id: "th_1" })) as { messages: Array<{ content: string }> };
+    const inner = out.messages[0].content.split("\n").slice(1, -1).join("\n");
+    const [head, ...rest] = inner.split("\n\n");
+    expect(head.split("\n").map((l) => l.split(":")[0])).toEqual(["From", "To", "Subject"]);
+    expect(rest.join("\n\n")).toBe("Hi,\n\nwhere is my invoice?");
+  });
+
   it("truncates long bodies and flags quarantined mail", async () => {
     const { client } = routed({
       [`GET /v1/inboxes/${INBOX}/threads/th_1`]: json(THREAD),

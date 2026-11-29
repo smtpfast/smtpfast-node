@@ -317,16 +317,17 @@ function describeMessage(m: InboxThreadEmail, wrap: (text: string) => string, ma
     replies_go_to: m.direction === "inbound" ? replyRecipients(m) : undefined,
     warnings: m.direction === "inbound" ? warningsFor(m) : [],
     content: wrap(
-      joinLines([
-        field("From", m.from),
-        field("To", m.to?.join(", ")),
-        field("Cc", m.cc?.join(", ")),
-        field("Reply-To", m.reply_to?.join(", ")),
-        field("Subject", m.subject),
-        attachments.length ? `Attachments: ${attachments.join("; ")}` : "",
-        "",
+      headersAndBody(
+        [
+          field("From", m.from),
+          field("To", m.to?.join(", ")),
+          field("Cc", m.cc?.join(", ")),
+          field("Reply-To", m.reply_to?.join(", ")),
+          field("Subject", m.subject),
+          attachments.length ? `Attachments: ${attachments.join("; ")}` : "",
+        ],
         truncate(body ?? "", maxBody),
-      ]),
+      ),
     ),
   };
 }
@@ -490,6 +491,13 @@ function htmlBody(html: string, maxBody: number): string {
   const cap = Math.min(Math.max(maxBody * 4, 4096), 512 * 1024);
   const text = htmlToText(html.length > cap ? html.slice(0, cap) : html);
   return html.length > cap ? `${text}\n[... HTML cut at ${cap} characters]` : text;
+}
+
+/** The header lines as one block (empty ones left out), one blank line, then the body. */
+function headersAndBody(headers: string[], body: string): string {
+  const head = headers.filter((h) => h !== "").join("\n");
+  const text = body.replace(/^\s*\n/, "").trimEnd();
+  return text ? `${head}\n\n${text}` : head;
 }
 
 function joinLines(lines: string[]): string {
