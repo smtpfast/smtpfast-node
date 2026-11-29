@@ -17,6 +17,26 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./ai": {
+      "import": {
+        "types": "./dist/ai.d.ts",
+        "default": "./dist/ai.js"
+      },
+      "require": {
+        "types": "./dist/ai.d.cts",
+        "default": "./dist/ai.cjs"
+      }
+    },
+    "./openai-agents": {
+      "import": {
+        "types": "./dist/openai-agents.d.ts",
+        "default": "./dist/openai-agents.js"
+      },
+      "require": {
+        "types": "./dist/openai-agents.d.cts",
+        "default": "./dist/openai-agents.cjs"
+      }
     }
   },
   "files": [
@@ -36,7 +56,10 @@
     "email",
     "transactional-email",
     "api",
-    "sdk"
+    "sdk",
+    "ai-sdk",
+    "openai-agents",
+    "ai-agents"
   ],
   "scripts": {
     "spec:pull": "node scripts/pull-spec.mjs",
@@ -46,13 +69,32 @@
     "test": "vitest run",
     "test:live": "vitest run test/live.test.ts"
   },
+  "peerDependencies": {
+    "@openai/agents": "^0.22.0",
+    "ai": "^7.0.0",
+    "zod": "^4.1.8"
+  },
+  "peerDependenciesMeta": {
+    "@openai/agents": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
+    "@openai/agents": "0.22.0",
     "@types/node": "^26.6.4",
+    "ai": "7.0.184",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "zod": "4.6.7"
   }
 }
