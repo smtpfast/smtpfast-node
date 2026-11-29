@@ -154,6 +154,12 @@ SMTPFAST_API_KEY=sf_... npm run test:live   # read-only calls, checked against t
 
 A daily workflow pulls the spec and opens a pull request when it changed.
 
+Scheduled checks for the agent tools (run on a schedule or by hand, never for pull requests; a failure posts to Discord):
+
+- `latest-frameworks.yml`, weekly: the tests and type tests against the newest `ai`, `@openai/agents` and `zod`, on Node.js 22 and 24.
+- `agent-tools-live.yml`, weekly: `npm run live:agent-tools` lists, reads and drafts in SMTPfast's own CI inbox through the built package, then deletes the drafts. Its key has only `inbound:read` and is limited to that inbox, so it cannot send.
+- `agent-tools-model.yml`, monthly: `npm run live:agent-model` has one agent per framework answer a test email that tries a prompt injection, with a small model on DigitalOcean serverless inference. It skips without the `DO_CI_MODEL_KEY` secret.
+
 ## License
 
 MIT

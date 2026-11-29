@@ -1,0 +1,37 @@
+name: Alert
+
+# Called by the scheduled checks when a job fails: one line to Discord with
+# the workflow, the failed jobs and the run.
+on:
+  workflow_call:
+    inputs:
+      needs:
+        description: toJSON(needs) of the calling workflow
+        type: string
+        required: true
+    secrets:
+      DISCORD_ALERT_WEBHOOK:
+        required: false
+
+permissions: {}
+
+jobs:
+  discord:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          NEEDS: ${{ inputs.needs }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "No DISCORD_ALERT_WEBHOOK secret, skipping the alert"; exit 0; fi
+          failed=$(jq -r 'to_entries | map(select(.value.result == "failure") | .key) | join(", ")' <<<"$NEEDS")
+          jq -n --arg content "smtpfast-node: ${WORKFLOW} failed (${failed:-a job}): ${RUN_URL}" \
+            '{content: $content, allowed_mentions: {parse: []}}' > "$RUNNER_TEMP/alert.json"
+          # The webhook URL is a secret, so it goes to curl on stdin, not in its arguments.
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -H "Content-Type: application/json" --data "@$RUNNER_TEMP/alert.json" \
+            --config - <<<"url = \"$WEBHOOK\""

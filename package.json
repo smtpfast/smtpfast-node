@@ -67,7 +67,9 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:live": "vitest run test/live.test.ts"
+    "test:live": "vitest run test/live.test.ts",
+    "live:agent-tools": "node scripts/live/agent-tools.mjs",
+    "live:agent-model": "node scripts/live/agent-model.mjs"
   },
   "peerDependencies": {
     "@openai/agents": "^0.22.0",
@@ -86,12 +88,14 @@
     }
   },
   "devDependencies": {
+    "@ai-sdk/openai": "4.0.125",
     "@hey-api/openapi-ts": "0.99.0",
     "@openai/agents": "0.22.0",
     "@types/node": "^26.6.4",
     "ai": "7.0.184",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "openai": "7.65.0",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^5.0.3",
