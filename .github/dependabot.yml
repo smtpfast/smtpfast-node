@@ -18,6 +18,17 @@ updates:
       semver-minor-days: 7
       semver-patch-days: 3
     groups:
+      # The frameworks behind @smtpfast/sdk/ai and @smtpfast/sdk/openai-agents
+      # come as one PR, majors too, since they move together. The weekly
+      # latest-frameworks workflow has already run the tests on them.
+      agent-frameworks:
+        applies-to: version-updates
+        patterns:
+          - "ai"
+          - "@ai-sdk/*"
+          - "@openai/agents"
+          - "openai"
+          - "zod"
       minor-and-patch:
         applies-to: version-updates
         patterns:

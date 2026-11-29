@@ -1,0 +1,56 @@
+name: Agent tools real-model check
+
+# Every month, one agent per framework (Vercel AI SDK, OpenAI Agents SDK)
+# answers the CI inbox's fixture email, which tries a prompt injection, with a
+# small model on DigitalOcean serverless inference. It must make exactly the
+# expected tool calls and leave a draft to the sender only. Skips without
+# the DO_CI_MODEL_KEY secret. Never runs for pull requests.
+on:
+  schedule:
+    - cron: "23 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-ci-inbox
+  cancel-in-progress: false
+
+jobs:
+  model:
+    if: github.repository == 'smtpfast/smtpfast-node'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The keys go only to the steps that use them, not to npm ci.
+      - name: Model key present
+        id: key
+        env:
+          DO_CI_MODEL_KEY: ${{ secrets.DO_CI_MODEL_KEY }}
+        run: |
+          if [ -n "$DO_CI_MODEL_KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No DO_CI_MODEL_KEY secret, so the real-model check is skipped."; fi
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v7
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.key.outputs.present == 'true'
+        run: npm ci && npm run build
+      - if: steps.key.outputs.present == 'true'
+        run: node scripts/live/agent-model.mjs
+        env:
+          DO_CI_MODEL_KEY: ${{ secrets.DO_CI_MODEL_KEY }}
+          SMTPFAST_AGENT_CI_KEY: ${{ secrets.SMTPFAST_AGENT_CI_KEY }}
+
+  alert:
+    needs: model
+    if: failure()
+    uses: ./.github/workflows/alert.yml
+    with:
+      needs: ${{ toJSON(needs) }}
+    secrets:
+      DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}

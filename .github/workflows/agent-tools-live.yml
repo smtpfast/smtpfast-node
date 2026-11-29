@@ -1,0 +1,44 @@
+name: Agent tools live check
+
+# Every week, the agent tools from the built package against https://smtpfa.st:
+# list threads, read the newest, write a draft, delete it. Read and draft
+# only; the key has just inbound:read and is limited to the CI inbox.
+# Secrets are used, so this runs on a schedule or by hand, never for pull requests.
+on:
+  schedule:
+    - cron: "37 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The live and model checks both clean up the drafts in the CI inbox.
+concurrency:
+  group: agent-ci-inbox
+  cancel-in-progress: false
+
+jobs:
+  live:
+    if: github.repository == 'smtpfast/smtpfast-node'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/live/agent-tools.mjs
+        env:
+          SMTPFAST_AGENT_CI_KEY: ${{ secrets.SMTPFAST_AGENT_CI_KEY }}
+
+  alert:
+    needs: live
+    if: failure()
+    uses: ./.github/workflows/alert.yml
+    with:
+      needs: ${{ toJSON(needs) }}
+    secrets:
+      DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
