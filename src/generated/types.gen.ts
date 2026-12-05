@@ -452,7 +452,7 @@ export type SendEmailRequest = {
      */
     subject?: string;
     /**
-     * Up to 50 name/value pairs, returned on events and webhooks and filterable in logs
+     * Up to 50 name/value pairs. Returned by GET /v1/emails/{id} and on log events, and filterable in logs with tag=name:value. Webhook payloads do not include them.
      */
     tags?: Array<{
         name: string;
@@ -756,15 +756,15 @@ export type ContactList = {
      */
     new_30d?: number;
     /**
-     * The plan's contact limit, with any override for the account
+     * The team's contact limit: the plan of the owner who pays for the team, with any override for that owner
      */
     contact_limit?: number;
     /**
-     * The plan's contact limit without overrides
+     * The team's plan contact limit without overrides
      */
     contact_limit_base?: number;
     /**
-     * The plan: free, starter, growth or scale.
+     * The team's plan (its paying owner's): free, starter, growth or scale.
      */
     tier?: string;
 };
@@ -997,6 +997,9 @@ export type CreateBroadcastRequest = {
      * Not in Resend, and only on create (PATCH ignores it). Start from a template (id or alias): its current content, as the template editor shows it, is copied into the new draft, with declared fallbacks written inline. Fields sent alongside win. name defaults to the template's name.
      */
     template_id?: string;
+    /**
+     * Sender on a verified domain. Give it a display name, "Acme <updates@example.com>": without one most inboxes, Gmail among them, show the local part ("updates") as the sender, and the response carries a from_name_missing warning.
+     */
     from?: string;
     reply_to?: string | null;
     subject?: string;
@@ -1108,6 +1111,10 @@ export type Broadcast = {
     metrics?: BroadcastMetrics;
     created_at: string;
     updated_at: string;
+    /**
+     * Not in Resend. Create, update and send responses only, and only when there is something to check. from_name_missing: the from address has no display name, so recipients see its local part as the sender. Nothing is blocked.
+     */
+    warnings?: Array<SendWarning>;
 };
 
 /**
@@ -2040,9 +2047,9 @@ export type CreateWebhookRequest = {
      */
     url: string;
     /**
-     * List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.
+     * List of event types to subscribe to. Leave it out to subscribe to every event. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.
      */
-    events: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
+    events?: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
     /**
      * Payload format. standard is the signed JSON envelope; discord and slack post readable messages to a chat webhook URL. Detected from the URL when left out.
      */
@@ -2055,7 +2062,7 @@ export type UpdateWebhookRequest = {
      */
     url?: string;
     /**
-     * List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.
+     * List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.
      */
     events?: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
     /**
@@ -2080,7 +2087,7 @@ export type WebhookEvent = {
     status?: 'success' | 'failed' | 'attempting' | 'pending';
     next_attempt_at?: string | null;
     /**
-     * The body that was sent, parsed as JSON
+     * The body that was sent, parsed as JSON: { type, data, timestamp }. In email events data.to is every To address of the email; email.bounced adds bounced_recipients and email.complained adds complained_recipients, the addresses Amazon SES reported.
      */
     payload?: unknown;
 };
@@ -2319,7 +2326,7 @@ export type Analytics = {
         bounced?: number;
         limit?: number;
         /**
-         * The plan: free, starter, growth or scale.
+         * The team's plan: free, starter, growth or scale. sent and limit are the quota of the owner who pays for the team, which every member's sends count against; delivered and bounced count the caller's own emails.
          */
         tier?: string;
     };
@@ -3078,6 +3085,10 @@ export type SendEmailErrors = {
      */
     401: Error;
     /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
      * Forbidden - domain not verified or insufficient permissions
      */
     403: Error;
@@ -3132,6 +3143,10 @@ export type SendEmailBatchErrors = {
      * Invalid or missing API key
      */
     401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
     /**
      * Forbidden - domain not verified or insufficient permissions
      */
@@ -6676,9 +6691,16 @@ export type GetCapabilitiesResponses = {
         team_sending_status: string | null;
         account: {
             /**
-             * The plan: free, starter, growth or scale.
+             * The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
              */
             tier?: string;
+            /**
+             * paid, free, or none for a team that has no plan yet and cannot send until it chooses one or is granted the free plan.
+             */
+            plan_status?: 'paid' | 'free' | 'none';
+            /**
+             * The account of the user who created the key.
+             */
             status?: string;
         };
         /**
@@ -8749,6 +8771,10 @@ export type SendBroadcastErrors = {
      */
     401: Error;
     /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
      * Forbidden - domain not verified or insufficient permissions
      */
     403: Error;
@@ -8946,6 +8972,10 @@ export type SendBroadcastTestErrors = {
      * Invalid or missing API key
      */
     401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
     /**
      * Forbidden - domain not verified or insufficient permissions
      */
