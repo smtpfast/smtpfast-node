@@ -173,7 +173,7 @@ export const markReceivedEmails = <ThrowOnError extends boolean = false>(options
 /**
  * Delete a received email
  *
- * Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope.
+ * Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope and an owner or admin.
  */
 export const deleteReceivedEmail = <ThrowOnError extends boolean = false>(options: Options<DeleteReceivedEmailData, ThrowOnError>): RequestResult<DeleteReceivedEmailResponses, DeleteReceivedEmailErrors, ThrowOnError> => (options.client ?? client).delete<DeleteReceivedEmailResponses, DeleteReceivedEmailErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -677,7 +677,7 @@ export const deleteContacts = <ThrowOnError extends boolean = false>(options: Op
 /**
  * List contacts
  *
- * Return contacts for the current account. Optional query parameters q, status, and limit support filtering.
+ * Return contacts for the current team. Optional query parameters q, status, and limit support filtering.
  */
 export const listContacts = <ThrowOnError extends boolean = false>(options?: Options<ListContactsData, ThrowOnError>): RequestResult<ListContactsResponses, ListContactsErrors, ThrowOnError> => (options?.client ?? client).get<ListContactsResponses, ListContactsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -688,7 +688,7 @@ export const listContacts = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Create a contact
  *
- * Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.
+ * Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. New contacts count against the team's contact limit, the plan of the owner who pays for the team; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.
  */
 export const createContact = <ThrowOnError extends boolean = false>(options: Options<CreateContactData, ThrowOnError>): RequestResult<CreateContactResponses, CreateContactErrors, ThrowOnError> => (options.client ?? client).post<CreateContactResponses, CreateContactErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -703,7 +703,7 @@ export const createContact = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Export contacts
  *
- * Export up to 10,000 contacts for the current account as CSV or JSON. Optional status and disposable filtering match the list endpoint.
+ * Export up to 10,000 contacts for the current team as CSV or JSON. Optional status and disposable filtering match the list endpoint.
  */
 export const exportContacts = <ThrowOnError extends boolean = false>(options?: Options<ExportContactsData, ThrowOnError>): RequestResult<ExportContactsResponses, ExportContactsErrors, ThrowOnError> => (options?.client ?? client).get<ExportContactsResponses, ExportContactsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -714,7 +714,7 @@ export const exportContacts = <ThrowOnError extends boolean = false>(options?: O
 /**
  * List segments
  *
- * Return manual contact segments for the current account.
+ * Return manual contact segments for the current team.
  */
 export const listSegments = <ThrowOnError extends boolean = false>(options?: Options<ListSegmentsData, ThrowOnError>): RequestResult<ListSegmentsResponses, ListSegmentsErrors, ThrowOnError> => (options?.client ?? client).get<ListSegmentsResponses, ListSegmentsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -836,7 +836,7 @@ export const getCapabilities = <ThrowOnError extends boolean = false>(options?: 
 /**
  * Usage against the plan
  *
- * Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and broadcast cap follow the team owner's plan and the domain limit the team's plan. Requires no scope.
+ * Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and the broadcast, segment and contact caps follow the team owner's plan and the domain limit the team's plan. Contacts and segments are counted per team. Requires no scope.
  */
 export const getUsage = <ThrowOnError extends boolean = false>(options?: Options<GetUsageData, ThrowOnError>): RequestResult<GetUsageResponses, GetUsageErrors, ThrowOnError> => (options?.client ?? client).get<GetUsageResponses, GetUsageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1218,7 +1218,7 @@ export const createSuppression = <ThrowOnError extends boolean = false>(options:
 /**
  * Delete a suppression
  *
- * Remove a suppression. The address becomes eligible for future sends unless it is suppressed again.
+ * Remove a suppression. The address becomes eligible for future sends unless it is suppressed again. Requires the contact:write scope and an owner or admin.
  */
 export const deleteSuppression = <ThrowOnError extends boolean = false>(options: Options<DeleteSuppressionData, ThrowOnError>): RequestResult<DeleteSuppressionResponses, DeleteSuppressionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSuppressionResponses, DeleteSuppressionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1510,7 +1510,7 @@ export const listDomains = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Add a domain
  *
- * Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified.
+ * Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. Limited to 3 per hour per team (429 with Retry-After).
  */
 export const addDomain = <ThrowOnError extends boolean = false>(options: Options<AddDomainData, ThrowOnError>): RequestResult<AddDomainResponses, AddDomainErrors, ThrowOnError> => (options.client ?? client).post<AddDomainResponses, AddDomainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1547,7 +1547,7 @@ export const getDomain = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Turn inbound receiving on or off
  *
- * Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope.
+ * Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope and an owner or admin.
  */
 export const updateDomainReceiving = <ThrowOnError extends boolean = false>(options: Options<UpdateDomainReceivingData, ThrowOnError>): RequestResult<UpdateDomainReceivingResponses, UpdateDomainReceivingErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDomainReceivingResponses, UpdateDomainReceivingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1718,7 +1718,7 @@ export const listWebhooks = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Create webhook
  *
- * Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur.
+ * Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur. Webhooks need the Starter plan or higher (402 feature_not_in_plan on Free), and a team can have up to 5 (400 after that). Requires the webhook:write scope and an owner or admin.
  */
 export const createWebhook = <ThrowOnError extends boolean = false>(options: Options<CreateWebhookData, ThrowOnError>): RequestResult<CreateWebhookResponses, CreateWebhookErrors, ThrowOnError> => (options.client ?? client).post<CreateWebhookResponses, CreateWebhookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1733,7 +1733,7 @@ export const createWebhook = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Delete webhook
  *
- * Remove a webhook endpoint. Its recorded deliveries are removed with it.
+ * Remove a webhook endpoint. Its recorded deliveries are removed with it. Requires the webhook:write scope and an owner or admin.
  */
 export const deleteWebhook = <ThrowOnError extends boolean = false>(options: Options<DeleteWebhookData, ThrowOnError>): RequestResult<DeleteWebhookResponses, DeleteWebhookErrors, ThrowOnError> => (options.client ?? client).delete<DeleteWebhookResponses, DeleteWebhookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1770,7 +1770,7 @@ export const patchWebhook = <ThrowOnError extends boolean = false>(options: Opti
 /**
  * Update webhook
  *
- * Update the URL, events, or active status of an existing webhook endpoint.
+ * Update the URL, events, or active status of an existing webhook endpoint. Requires the webhook:write scope and an owner or admin.
  */
 export const updateWebhook = <ThrowOnError extends boolean = false>(options: Options<UpdateWebhookData, ThrowOnError>): RequestResult<UpdateWebhookResponses, UpdateWebhookErrors, ThrowOnError> => (options.client ?? client).put<UpdateWebhookResponses, UpdateWebhookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

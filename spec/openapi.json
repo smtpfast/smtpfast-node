@@ -397,6 +397,16 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
             "content": {
@@ -507,6 +517,16 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
             "content": {
               "application/json": {
                 "schema": {
@@ -1933,7 +1953,7 @@
       "delete": {
         "operationId": "deleteReceivedEmail",
         "summary": "Delete a received email",
-        "description": "Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope.",
+        "description": "Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope and an owner or admin.",
         "tags": [
           "Receiving"
         ],
@@ -6856,7 +6876,7 @@
       "post": {
         "operationId": "createContact",
         "summary": "Create a contact",
-        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
+        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. New contacts count against the team's contact limit, the plan of the owner who pays for the team; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
         "tags": [
           "Contacts"
         ],
@@ -6974,7 +6994,7 @@
       "get": {
         "operationId": "listContacts",
         "summary": "List contacts",
-        "description": "Return contacts for the current account. Optional query parameters q, status, and limit support filtering.",
+        "description": "Return contacts for the current team. Optional query parameters q, status, and limit support filtering.",
         "tags": [
           "Contacts"
         ],
@@ -7110,7 +7130,7 @@
       "get": {
         "operationId": "exportContacts",
         "summary": "Export contacts",
-        "description": "Export up to 10,000 contacts for the current account as CSV or JSON. Optional status and disposable filtering match the list endpoint.",
+        "description": "Export up to 10,000 contacts for the current team as CSV or JSON. Optional status and disposable filtering match the list endpoint.",
         "tags": [
           "Contacts"
         ],
@@ -7218,7 +7238,7 @@
       "get": {
         "operationId": "listSegments",
         "summary": "List segments",
-        "description": "Return manual contact segments for the current account.",
+        "description": "Return manual contact segments for the current team.",
         "tags": [
           "Contacts"
         ],
@@ -8119,11 +8139,22 @@
                         "tier": {
                           "type": "string",
                           "example": "growth",
-                          "description": "The plan: free, starter, growth or scale."
+                          "description": "The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
+                        },
+                        "plan_status": {
+                          "type": "string",
+                          "enum": [
+                            "paid",
+                            "free",
+                            "none"
+                          ],
+                          "example": "paid",
+                          "description": "paid, free, or none for a team that has no plan yet and cannot send until it chooses one or is granted the free plan."
                         },
                         "status": {
                           "type": "string",
-                          "example": "active"
+                          "example": "active",
+                          "description": "The account of the user who created the key."
                         }
                       }
                     },
@@ -8200,7 +8231,7 @@
       "get": {
         "operationId": "getUsage",
         "summary": "Usage against the plan",
-        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and broadcast cap follow the team owner's plan and the domain limit the team's plan. Requires no scope.",
+        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and the broadcast, segment and contact caps follow the team owner's plan and the domain limit the team's plan. Contacts and segments are counted per team. Requires no scope.",
         "tags": [
           "Account"
         ],
@@ -11472,7 +11503,7 @@
       "delete": {
         "operationId": "deleteSuppression",
         "summary": "Delete a suppression",
-        "description": "Remove a suppression. The address becomes eligible for future sends unless it is suppressed again.",
+        "description": "Remove a suppression. The address becomes eligible for future sends unless it is suppressed again. Requires the contact:write scope and an owner or admin.",
         "tags": [
           "Suppressions"
         ],
@@ -12492,6 +12523,16 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
             "content": {
@@ -12902,6 +12943,16 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
             "content": {
               "application/json": {
                 "schema": {
@@ -13732,7 +13783,7 @@
       "post": {
         "operationId": "addDomain",
         "summary": "Add a domain",
-        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified.",
+        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. Limited to 3 per hour per team (429 with Retry-After).",
         "tags": [
           "Domains"
         ],
@@ -14084,7 +14135,7 @@
       "patch": {
         "operationId": "updateDomainReceiving",
         "summary": "Turn inbound receiving on or off",
-        "description": "Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope.",
+        "description": "Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope and an owner or admin.",
         "tags": [
           "Domains",
           "Receiving"
@@ -15952,7 +16003,7 @@
       "post": {
         "operationId": "createWebhook",
         "summary": "Create webhook",
-        "description": "Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur.",
+        "description": "Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur. Webhooks need the Starter plan or higher (402 feature_not_in_plan on Free), and a team can have up to 5 (400 after that). Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -16161,7 +16212,7 @@
       "delete": {
         "operationId": "deleteWebhook",
         "summary": "Delete webhook",
-        "description": "Remove a webhook endpoint. Its recorded deliveries are removed with it.",
+        "description": "Remove a webhook endpoint. Its recorded deliveries are removed with it. Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -16247,7 +16298,7 @@
       "put": {
         "operationId": "updateWebhook",
         "summary": "Update webhook",
-        "description": "Update the URL, events, or active status of an existing webhook endpoint.",
+        "description": "Update the URL, events, or active status of an existing webhook endpoint. Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -20673,7 +20724,7 @@
           "tags": {
             "type": "array",
             "maxItems": 50,
-            "description": "Up to 50 name/value pairs, returned on events and webhooks and filterable in logs",
+            "description": "Up to 50 name/value pairs. Returned by GET /v1/emails/{id} and on log events, and filterable in logs with tag=name:value. Webhook payloads do not include them.",
             "items": {
               "type": "object",
               "required": [
@@ -21552,17 +21603,17 @@
           "contact_limit": {
             "type": "integer",
             "example": 50000,
-            "description": "The plan's contact limit, with any override for the account"
+            "description": "The team's contact limit: the plan of the owner who pays for the team, with any override for that owner"
           },
           "contact_limit_base": {
             "type": "integer",
             "example": 50000,
-            "description": "The plan's contact limit without overrides"
+            "description": "The team's plan contact limit without overrides"
           },
           "tier": {
             "type": "string",
             "example": "growth",
-            "description": "The plan: free, starter, growth or scale."
+            "description": "The team's plan (its paying owner's): free, starter, growth or scale."
           }
         }
       },
@@ -22311,8 +22362,8 @@
           },
           "from": {
             "type": "string",
-            "format": "email",
-            "example": "updates@example.com"
+            "description": "Sender on a verified domain. Give it a display name, \"Acme <updates@example.com>\": without one most inboxes, Gmail among them, show the local part (\"updates\") as the sender, and the response carries a from_name_missing warning.",
+            "example": "Acme <updates@example.com>"
           },
           "reply_to": {
             "type": [
@@ -22480,7 +22531,7 @@
               "string",
               "null"
             ],
-            "example": "updates@example.com"
+            "example": "Acme <updates@example.com>"
           },
           "reply_to": {
             "type": [
@@ -22625,6 +22676,13 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Not in Resend. Create, update and send responses only, and only when there is something to check. from_name_missing: the from address has no display name, so recipients see its local part as the sender. Nothing is blocked.",
+            "items": {
+              "$ref": "#/components/schemas/SendWarning"
+            }
           }
         }
       },
@@ -24814,11 +24872,11 @@
           },
           "key": {
             "type": "string",
-            "example": "sf_live_abc123def456..."
+            "example": "sf_3f9a1c7e5b2d8a40c6e1f9b3d7a2c5e8..."
           },
           "prefix": {
             "type": "string",
-            "example": "sf_live_a"
+            "example": "sf_3f9a1c7e5"
           },
           "scopes": {
             "type": "array",
@@ -24826,8 +24884,8 @@
               "type": "string"
             },
             "example": [
-              "emails:send",
-              "domains:read"
+              "email:send",
+              "domain:read"
             ]
           },
           "mcp_confirmations": {
@@ -25006,7 +25064,7 @@
           },
           "prefix": {
             "type": "string",
-            "example": "sf_live_a"
+            "example": "sf_3f9a1c7e5"
           },
           "scopes": {
             "type": "array",
@@ -25112,8 +25170,7 @@
       "CreateWebhookRequest": {
         "type": "object",
         "required": [
-          "url",
-          "events"
+          "url"
         ],
         "properties": {
           "url": {
@@ -25151,7 +25208,7 @@
                 "inbox.thread.unassigned"
               ]
             },
-            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.",
+            "description": "List of event types to subscribe to. Leave it out to subscribe to every event. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.",
             "example": [
               "email.delivered",
               "email.bounced"
@@ -25206,7 +25263,7 @@
                 "inbox.thread.unassigned"
               ]
             },
-            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.",
+            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.",
             "example": [
               "email.delivered",
               "email.bounced"
@@ -25287,7 +25344,7 @@
             "format": "date-time"
           },
           "payload": {
-            "description": "The body that was sent, parsed as JSON"
+            "description": "The body that was sent, parsed as JSON: { type, data, timestamp }. In email events data.to is every To address of the email; email.bounced adds bounced_recipients and email.complained adds complained_recipients, the addresses Amazon SES reported."
           }
         }
       },
@@ -25965,7 +26022,7 @@
               "tier": {
                 "type": "string",
                 "example": "growth",
-                "description": "The plan: free, starter, growth or scale."
+                "description": "The team's plan: free, starter, growth or scale. sent and limit are the quota of the owner who pays for the team, which every member's sends count against; delivered and bounced count the caller's own emails."
               }
             }
           },
