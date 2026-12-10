@@ -397,6 +397,16 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
             "content": {
@@ -507,6 +517,16 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
             "content": {
               "application/json": {
                 "schema": {
@@ -1436,6 +1456,300 @@
         "x-sdk-method": "listClickedLinks"
       }
     },
+    "/v1/emails/validate": {
+      "post": {
+        "operationId": "validateEmail",
+        "summary": "Validate an email address",
+        "description": "Check whether an address can receive mail before you send to it or store it. Our free checks run first (syntax, a list of disposable domains, and whether the domain can take mail); when they answer, nothing is charged (source local). An address this team itself had a paid check of in the last 30 days comes from the cache, also free (source cache); another team's checks never count. Every other address is a paid check of 15 email credits from the team's prepaid credits (source ses), never from the monthly email allowance; without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (every source counts, a lower number in the team's first 14 days); past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. When SES cannot answer a single check the answer is 503 with Retry-After, and nothing is charged. Available to teams with email validation enabled; other teams get 404. Requires the email:send scope.",
+        "tags": [
+          "Emails"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Up to 255 characters are used. A retry with the same key and body within 24 hours returns the first answer and is not charged again.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 320,
+                    "example": "jane@example.org"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Amazon SES could not answer - retry after the Retry-After header; nothing was charged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "emails"
+        ],
+        "x-sdk-method": "validate"
+      }
+    },
+    "/v1/emails/validate/batch": {
+      "post": {
+        "operationId": "validateEmailBatch",
+        "summary": "Validate up to 100 addresses",
+        "description": "Check up to 100 addresses in one request; the same address twice is checked once. Our free checks run first (syntax, a list of disposable domains, and whether the domain can take mail); when they answer, nothing is charged (source local). An address this team itself had a paid check of in the last 30 days comes from the cache, also free (source cache); another team's checks never count. Every other address is a paid check of 15 email credits from the team's prepaid credits (source ses), never from the monthly email allowance; without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (every source counts, a lower number in the team's first 14 days); past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. The credits for every paid check in the batch are taken together, so a batch the credits do not cover is refused whole. An address SES cannot answer comes back unknown with credits_used 0. Available to teams with email validation enabled; other teams get 404. Requires the email:send scope.",
+        "tags": [
+          "Emails"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Up to 255 characters are used. A retry with the same key and body within 24 hours returns the first answer and is not charged again.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "emails"
+                ],
+                "properties": {
+                  "emails": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 320
+                    },
+                    "example": [
+                      "jane@example.org",
+                      "info@example.net"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One answer per address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailValidationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "emails"
+        ],
+        "x-sdk-method": "validateBatch"
+      }
+    },
     "/v1/emails/receiving": {
       "get": {
         "operationId": "listReceivedEmails",
@@ -1933,7 +2247,7 @@
       "delete": {
         "operationId": "deleteReceivedEmail",
         "summary": "Delete a received email",
-        "description": "Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope.",
+        "description": "Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope and an owner or admin.",
         "tags": [
           "Receiving"
         ],
@@ -6856,7 +7170,7 @@
       "post": {
         "operationId": "createContact",
         "summary": "Create a contact",
-        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
+        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. New contacts count against the contact limit of the team's own plan; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
         "tags": [
           "Contacts"
         ],
@@ -6974,7 +7288,7 @@
       "get": {
         "operationId": "listContacts",
         "summary": "List contacts",
-        "description": "Return contacts for the current account. Optional query parameters q, status, and limit support filtering.",
+        "description": "Return contacts for the current team. Optional query parameters q, status, and limit support filtering.",
         "tags": [
           "Contacts"
         ],
@@ -7110,7 +7424,7 @@
       "get": {
         "operationId": "exportContacts",
         "summary": "Export contacts",
-        "description": "Export up to 10,000 contacts for the current account as CSV or JSON. Optional status and disposable filtering match the list endpoint.",
+        "description": "Export up to 10,000 contacts for the current team as CSV or JSON. Optional status and disposable filtering match the list endpoint.",
         "tags": [
           "Contacts"
         ],
@@ -7218,7 +7532,7 @@
       "get": {
         "operationId": "listSegments",
         "summary": "List segments",
-        "description": "Return manual contact segments for the current account.",
+        "description": "Return manual contact segments for the current team.",
         "tags": [
           "Contacts"
         ],
@@ -8119,11 +8433,22 @@
                         "tier": {
                           "type": "string",
                           "example": "growth",
-                          "description": "The plan: free, starter, growth or scale."
+                          "description": "The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
+                        },
+                        "plan_status": {
+                          "type": "string",
+                          "enum": [
+                            "paid",
+                            "free",
+                            "none"
+                          ],
+                          "example": "paid",
+                          "description": "paid, free, or none for a team that has no plan yet and cannot send until it chooses one or is granted the free plan."
                         },
                         "status": {
                           "type": "string",
-                          "example": "active"
+                          "example": "active",
+                          "description": "The account of the user who created the key."
                         }
                       }
                     },
@@ -8200,7 +8525,7 @@
       "get": {
         "operationId": "getUsage",
         "summary": "Usage against the plan",
-        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and broadcast cap follow the team owner's plan and the domain limit the team's plan. Requires no scope.",
+        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. Every limit is the team's own: its plan, its monthly emails and its credits. Contacts and segments are counted per team. Requires no scope.",
         "tags": [
           "Account"
         ],
@@ -8870,7 +9195,7 @@
       "patch": {
         "operationId": "updateTeamMember",
         "summary": "Change a member's role or billing access",
-        "description": "Send role, can_manage_billing, or both. Owners and admins can change roles under the same rules as the Members page (an admin cannot touch an owner, a team keeps at least one owner). The owner who pays for a team with several owners keeps the owner role until they transfer ownership: changing it answers 409. Only an owner can change billing access. The member gets an email when their role changes. Requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.",
+        "description": "Send role, can_manage_billing, or both. Owners and admins can change roles under the same rules as the Members page (an admin cannot touch an owner, a team keeps at least one owner). Only an owner can change billing access. The member gets an email when their role changes. Requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.",
         "tags": [
           "Team"
         ],
@@ -9026,7 +9351,7 @@
       "delete": {
         "operationId": "removeTeamMember",
         "summary": "Remove a member",
-        "description": "Removes the person from the team and revokes their API keys for it. Team resources stay. You cannot remove yourself this way, and the last owner cannot be removed. The owner who pays for the team cannot be removed until they transfer ownership (409). Owner or admin only; requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.",
+        "description": "Removes the person from the team and revokes their API keys for it. Team resources stay. You cannot remove yourself this way, and the last owner cannot be removed. While the account of the team's first owner is on hold, that owner cannot be removed or given another role (409). Owner or admin only; requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.",
         "tags": [
           "Team"
         ],
@@ -9563,7 +9888,7 @@
       "get": {
         "operationId": "getBilling",
         "summary": "Get the plan and usage",
-        "description": "The plan the team runs on, its state in Stripe (billing interval, status, renewal or end date, a scheduled move to a smaller plan, a failed payment), usage this month against the plan's limits, and the price and limits of the next plan up. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:read scope.",
+        "description": "The plan the team runs on, its state in Stripe (billing interval, status, renewal or end date, a scheduled move to a smaller plan, a failed payment), usage this month against the plan's limits, and the price and limits of the next plan up. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:read scope.",
         "tags": [
           "Billing"
         ],
@@ -9649,7 +9974,7 @@
       "post": {
         "operationId": "createBillingCheckout",
         "summary": "Get a link to start or change a plan",
-        "description": "Nothing is charged and no plan changes here: the response is a link for a person to open. Without a subscription it is a Stripe Checkout page. With one it is the billing page with the change open in its confirmation dialog, which shows the price before anything is charged. A subscription with an unpaid invoice, one that is set to end, or one with a smaller plan scheduled before an upgrade is refused with the reason. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:manage scope.",
+        "description": "Nothing is charged and no plan changes here: the response is a link for a person to open. Without a subscription it is a Stripe Checkout page. With one it is the billing page with the change open in its confirmation dialog, which shows the price before anything is charged. A subscription with an unpaid invoice, one that is set to end, or one with a smaller plan scheduled before an upgrade is refused with the reason. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:manage scope.",
         "tags": [
           "Billing"
         ],
@@ -9778,7 +10103,7 @@
       "post": {
         "operationId": "createBillingPortalSession",
         "summary": "Get a link to the billing portal",
-        "description": "A Stripe billing portal link, for cards, invoices, billing details and cancelling. Plan changes are not offered there. With flow set to cancel it opens on the cancel page. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:manage scope.",
+        "description": "A Stripe billing portal link, for cards, invoices, billing details and cancelling. Plan changes are not offered there. With flow set to cancel it opens on the cancel page. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:manage scope.",
         "tags": [
           "Billing"
         ],
@@ -9894,7 +10219,7 @@
       "get": {
         "operationId": "listBillingInvoices",
         "summary": "List invoices",
-        "description": "Invoices from Stripe, newest first. Page with after or before, set to an invoice id from the list. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:read scope.",
+        "description": "Invoices from Stripe, newest first. Page with after or before, set to an invoice id from the list. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:read scope.",
         "tags": [
           "Billing"
         ],
@@ -10989,6 +11314,2186 @@
         "x-sdk-method": "delete"
       }
     },
+    "/v1/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "List events",
+        "description": "The team's events of the last 30 days, newest first, to check that an event arrived. Filter by contact_id, email or event name; page with limit and after (an event id). Available to teams with automations enabled; other teams get 404. Requires the contact:read scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this contact's events",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "required": false,
+            "description": "Only the events of the contact with this address",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "Only events with this name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "The id of the last event of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "has_more",
+                    "data"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "list"
+                    },
+                    "has_more": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContactEvent"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "events"
+        ],
+        "x-sdk-method": "list"
+      },
+      "post": {
+        "operationId": "createEvent",
+        "summary": "Send an event",
+        "description": " Record that a contact did something. The event starts automations that listen to it, counts toward their goals and answers \"did this happen\" in their conditions. Name the contact by email or contact_id; an unknown email is a 404 unless create_contact is true, which adds the contact (it counts toward the contact limit and opts it in to no topic). Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and request return the same event, and a different request with that key is a 409. Each team may send a number of events per UTC day set by its plan; past it the answer is 429 until midnight UTC. Events are kept 30 days. Available to teams with automations enabled; other teams get 404. Requires the contact:write scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Any string up to 255 characters; a retry with the same key and body returns the first event",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEventRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Event accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "id"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "event"
+                    },
+                    "id": {
+                      "type": "string",
+                      "example": "clx_event123"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "events"
+        ],
+        "x-sdk-method": "create"
+      }
+    },
+    "/v1/events/send": {
+      "post": {
+        "operationId": "sendEvent",
+        "summary": "Send an event (Resend path)",
+        "description": "The same as POST /v1/events, at Resend's path. Record that a contact did something. The event starts automations that listen to it, counts toward their goals and answers \"did this happen\" in their conditions. Name the contact by email or contact_id; an unknown email is a 404 unless create_contact is true, which adds the contact (it counts toward the contact limit and opts it in to no topic). Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and request return the same event, and a different request with that key is a 409. Each team may send a number of events per UTC day set by its plan; past it the answer is 429 until midnight UTC. Events are kept 30 days. Available to teams with automations enabled; other teams get 404. Requires the contact:write scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Any string up to 255 characters; a retry with the same key and body returns the first event",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEventRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Event accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "id"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "event"
+                    },
+                    "id": {
+                      "type": "string",
+                      "example": "clx_event123"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "events"
+        ],
+        "x-sdk-method": "send"
+      }
+    },
+    "/v1/automations": {
+      "get": {
+        "operationId": "listAutomations",
+        "summary": "List automations",
+        "description": "The team's automations, newest first, with their live runs and the last 30 days' entries, completions and goals. Filter by status; page with limit and after. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "draft, active, paused or archived, comma-separated. Resend's enabled (active) and disabled (draft and paused) work too.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "The id of the last automation of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "has_more",
+                    "data"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "list"
+                    },
+                    "has_more": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "list"
+      },
+      "post": {
+        "operationId": "createAutomation",
+        "summary": "Create an automation",
+        "description": "Create a draft. Without steps it starts with a manual trigger. The definition is checked for shape and limits (at most 25 steps, a tree, conditions nested 3 deep, waits up to 90 days each and 365 in total); content, senders and references are checked when it is published. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAutomationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "create"
+      }
+    },
+    "/v1/automations/{id}": {
+      "get": {
+        "operationId": "getAutomation",
+        "summary": "Get an automation",
+        "description": "The draft (steps, connections, settings), the published version that runs, and the status. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "get"
+      },
+      "patch": {
+        "operationId": "updateAutomation",
+        "summary": "Update an automation",
+        "description": "Change the name, the description or the draft. Send steps and connections together. A live automation runs its published version until the draft is published. Refused for an archived automation. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAutomationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "update"
+      },
+      "delete": {
+        "operationId": "deleteAutomation",
+        "summary": "Delete an automation",
+        "description": "Delete a draft that never ran, or an archived automation, with its runs. Others answer 409: pause and archive them first. Sent emails stay in the log. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "id",
+                    "deleted"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "automation"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "delete"
+      }
+    },
+    "/v1/automations/{id}/publish": {
+      "post": {
+        "operationId": "publishAutomation",
+        "summary": "Publish an automation",
+        "description": "Check the draft in full and save it as a new version: every email needs a subject, a body with {{unsubscribe_url}} and a sender; segments, topics and forms must be the team's; each email is rendered and passes the same content checks as any send. An active automation's new runs use the new version; runs already in progress keep theirs. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "publish"
+      }
+    },
+    "/v1/automations/{id}/activate": {
+      "post": {
+        "operationId": "activateAutomation",
+        "summary": "Activate an automation",
+        "description": "Start a published automation: from now on it emails real people. The team must be able to send, every sender domain must be verified, and the plan must allow another active automation (402 when it does not). Activating a paused automation resumes it. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "activate"
+      }
+    },
+    "/v1/automations/{id}/pause": {
+      "post": {
+        "operationId": "pauseAutomation",
+        "summary": "Pause an automation",
+        "description": "Stop an active automation. Runs stay where they are, and contacts who would enter in the next 24 hours wait for a resume. Pausing a paused automation changes nothing. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "pause"
+      }
+    },
+    "/v1/automations/{id}/resume": {
+      "post": {
+        "operationId": "resumeAutomation",
+        "summary": "Resume an automation",
+        "description": "Start a paused automation again, with the same checks as activate. Emails a run reaches later than the step's max_late_hours are skipped. A pause for a suspension is lifted by support only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "resume"
+      }
+    },
+    "/v1/automations/{id}/archive": {
+      "post": {
+        "operationId": "archiveAutomation",
+        "summary": "Archive an automation",
+        "description": "End a paused automation for good: every live run exits, and the automation and its numbers become read-only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "archive"
+      }
+    },
+    "/v1/automations/{id}/metrics": {
+      "get": {
+        "operationId": "getAutomationMetrics",
+        "summary": "Get automation metrics",
+        "description": "For runs that started in the window: how many entered, are running, completed, exited (by reason), failed and reached the goal, and per step what was sent, skipped, delivered, opened, clicked and bounced, the yes and no of each condition, and how many runs wait there now. Test runs are left out. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Start of the window (ISO 8601); defaults to 30 days before to",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "End of the window (ISO 8601); defaults to now",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "description": "Only runs of this published version",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationMetrics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "getMetrics"
+      }
+    },
+    "/v1/automations/{id}/runs": {
+      "get": {
+        "operationId": "listAutomationRuns",
+        "summary": "List automation runs",
+        "description": "Each contact's run through the automation, newest first. Filter by status (running, completed, exited, failed; comma-separated), contact_id or email; page with limit and after. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "The id of the last run of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "has_more",
+                    "data"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "list"
+                    },
+                    "has_more": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationRun"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations",
+          "runs"
+        ],
+        "x-sdk-method": "list"
+      },
+      "post": {
+        "operationId": "startAutomationRun",
+        "summary": "Start an automation run",
+        "description": "Put one existing contact into an active automation, whatever its trigger. The entry filter, consent, the re-entry rule and the hourly entry cap apply. test: true runs it with every wait cut to one minute, for a team member's own address only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAutomationRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations",
+          "runs"
+        ],
+        "x-sdk-method": "start"
+      }
+    },
+    "/v1/automations/{id}/runs/{runId}": {
+      "get": {
+        "operationId": "getAutomationRun",
+        "summary": "Get an automation run",
+        "description": "One run and what each of its steps did. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations",
+          "runs"
+        ],
+        "x-sdk-method": "get"
+      }
+    },
+    "/v1/automations/{id}/runs/{runId}/cancel": {
+      "post": {
+        "operationId": "cancelAutomationRun",
+        "summary": "Cancel an automation run",
+        "description": "End a live run; it exits with the reason manual. Cancelling an exited run changes nothing; a completed or failed run answers 422. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations",
+          "runs"
+        ],
+        "x-sdk-method": "cancel"
+      }
+    },
     "/v1/suppressions/batch/add": {
       "post": {
         "operationId": "addSuppressionsBatch",
@@ -11216,12 +13721,14 @@
           {
             "name": "reason",
             "in": "query",
-            "description": "Filter by suppression reason",
+            "description": "Filter by suppression reason. soft_bounce_repeat: suppressed after 3 soft bounces in a row with no delivery in between. failed_validation: Amazon SES refused the address as undeliverable before sending.",
             "schema": {
               "type": "string",
               "enum": [
                 "all",
                 "hard_bounce",
+                "soft_bounce_repeat",
+                "failed_validation",
                 "complaint",
                 "manual",
                 "unsubscribe"
@@ -11472,7 +13979,7 @@
       "delete": {
         "operationId": "deleteSuppression",
         "summary": "Delete a suppression",
-        "description": "Remove a suppression. The address becomes eligible for future sends unless it is suppressed again.",
+        "description": "Remove a suppression. The address becomes eligible for future sends unless it is suppressed again. Requires the contact:write scope and an owner or admin.",
         "tags": [
           "Suppressions"
         ],
@@ -12492,6 +14999,16 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
             "content": {
@@ -12902,6 +15419,16 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
             "content": {
               "application/json": {
                 "schema": {
@@ -13732,7 +16259,7 @@
       "post": {
         "operationId": "addDomain",
         "summary": "Add a domain",
-        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified.",
+        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. Limited to 3 per hour per team (429 with Retry-After).",
         "tags": [
           "Domains"
         ],
@@ -14083,8 +16610,8 @@
       },
       "patch": {
         "operationId": "updateDomainReceiving",
-        "summary": "Turn inbound receiving on or off",
-        "description": "Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope.",
+        "summary": "Update domain settings",
+        "description": "Change one domain setting per request: send receiving_enabled or feedback_forwarding. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.",
         "tags": [
           "Domains",
           "Receiving"
@@ -14106,12 +16633,13 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "receiving_enabled"
-                ],
                 "properties": {
                   "receiving_enabled": {
                     "type": "boolean"
+                  },
+                  "feedback_forwarding": {
+                    "type": "boolean",
+                    "description": "Email bounce and complaint copies to the Return-Path address. Off for new domains."
                   }
                 }
               }
@@ -14120,7 +16648,7 @@
         },
         "responses": {
           "200": {
-            "description": "Receiving settings",
+            "description": "The settings that were changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -14131,6 +16659,10 @@
                     },
                     "receiving": {
                       "$ref": "#/components/schemas/DomainReceiving"
+                    },
+                    "feedback_forwarding": {
+                      "type": "boolean",
+                      "description": "Present when feedback_forwarding was sent"
                     }
                   }
                 }
@@ -14209,6 +16741,16 @@
           },
           "500": {
             "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Error",
             "content": {
               "application/json": {
                 "schema": {
@@ -15952,7 +18494,7 @@
       "post": {
         "operationId": "createWebhook",
         "summary": "Create webhook",
-        "description": "Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur.",
+        "description": "Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur. Webhooks need the Starter plan or higher (402 feature_not_in_plan on Free), and a team can have up to 5 (400 after that). Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -16161,7 +18703,7 @@
       "delete": {
         "operationId": "deleteWebhook",
         "summary": "Delete webhook",
-        "description": "Remove a webhook endpoint. Its recorded deliveries are removed with it.",
+        "description": "Remove a webhook endpoint. Its recorded deliveries are removed with it. Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -16247,7 +18789,7 @@
       "put": {
         "operationId": "updateWebhook",
         "summary": "Update webhook",
-        "description": "Update the URL, events, or active status of an existing webhook endpoint.",
+        "description": "Update the URL, events, or active status of an existing webhook endpoint. Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -20673,7 +23215,7 @@
           "tags": {
             "type": "array",
             "maxItems": 50,
-            "description": "Up to 50 name/value pairs, returned on events and webhooks and filterable in logs",
+            "description": "Up to 50 name/value pairs. Returned by GET /v1/emails/{id} and on log events, and filterable in logs with tag=name:value. Webhook payloads do not include them.",
             "items": {
               "type": "object",
               "required": [
@@ -21552,17 +24094,17 @@
           "contact_limit": {
             "type": "integer",
             "example": 50000,
-            "description": "The plan's contact limit, with any override for the account"
+            "description": "The contact limit of the team's own plan, with any override for the team"
           },
           "contact_limit_base": {
             "type": "integer",
             "example": 50000,
-            "description": "The plan's contact limit without overrides"
+            "description": "The team's plan contact limit without overrides"
           },
           "tier": {
             "type": "string",
             "example": "growth",
-            "description": "The plan: free, starter, growth or scale."
+            "description": "The team's own plan: free, starter, growth or scale."
           }
         }
       },
@@ -21711,6 +24253,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "trigger_automations": {
+            "type": "boolean",
+            "default": false,
+            "description": "Start the automations that listen to new contacts and segment joins, for the contacts this request adds. Off by default, so an import starts none."
           }
         }
       },
@@ -22154,11 +24701,14 @@
             "type": "string",
             "enum": [
               "hard_bounce",
+              "soft_bounce_repeat",
+              "failed_validation",
               "complaint",
               "manual",
               "unsubscribe"
             ],
-            "example": "hard_bounce"
+            "example": "hard_bounce",
+            "description": "soft_bounce_repeat: the address soft-bounced 3 times in a row with no delivery in between. metadata.softBounces and metadata.bounceSubType carry the details, diagnostic_code the last reply. failed_validation: Amazon SES checked the address before sending and refused it as undeliverable; the email was not sent and it is not counted as a bounce."
           },
           "source": {
             "type": "string",
@@ -22178,7 +24728,8 @@
               "string",
               "null"
             ],
-            "example": "permanent"
+            "example": "permanent",
+            "description": "permanent for a hard bounce; transient or undetermined for soft_bounce_repeat"
           },
           "diagnostic_code": {
             "type": [
@@ -22268,7 +24819,7 @@
               "failed"
             ],
             "example": "removed",
-            "description": "What happened at Amazon SES's account-level suppression list. Hard-bounce and complaint suppressions are released there too (removed, or absent when SES no longer had it); manual and unsubscribe suppressions are team-specific and skipped. failed means the local suppression is gone but SES could not be updated; a later send to the address may still bounce as OnAccountSuppressionList."
+            "description": "What happened at Amazon SES's suppression list: the account-level list, or your team's own list at SES once your team has one. Hard-bounce and complaint suppressions are released there too (removed, or absent when SES no longer had it); manual and unsubscribe suppressions are team-specific and skipped. failed means the local suppression is gone but SES could not be updated; a later send to the address may still bounce as OnAccountSuppressionList or OnTenantSuppressionList."
           }
         }
       },
@@ -22311,8 +24862,8 @@
           },
           "from": {
             "type": "string",
-            "format": "email",
-            "example": "updates@example.com"
+            "description": "Sender on a verified domain. Give it a display name, \"Acme <updates@example.com>\": without one most inboxes, Gmail among them, show the local part (\"updates\") as the sender, and the response carries a from_name_missing warning.",
+            "example": "Acme <updates@example.com>"
           },
           "reply_to": {
             "type": [
@@ -22480,7 +25031,7 @@
               "string",
               "null"
             ],
-            "example": "updates@example.com"
+            "example": "Acme <updates@example.com>"
           },
           "reply_to": {
             "type": [
@@ -22625,6 +25176,13 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Not in Resend. Create, update and send responses only, and only when there is something to check. from_name_missing: the from address has no display name, so recipients see its local part as the sender. Nothing is blocked.",
+            "items": {
+              "$ref": "#/components/schemas/SendWarning"
+            }
           }
         }
       },
@@ -24548,6 +27106,10 @@
             ],
             "example": "bounce.yourapp.com"
           },
+          "feedback_forwarding": {
+            "type": "boolean",
+            "description": "GET /v1/domains/{id} only. True when the email provider also emails raw bounce and complaint copies to the Return-Path address. Off for new domains; change it with PATCH /v1/domains/{id}."
+          },
           "verified_at": {
             "type": [
               "string",
@@ -24814,11 +27376,11 @@
           },
           "key": {
             "type": "string",
-            "example": "sf_live_abc123def456..."
+            "example": "sf_3f9a1c7e5b2d8a40c6e1f9b3d7a2c5e8..."
           },
           "prefix": {
             "type": "string",
-            "example": "sf_live_a"
+            "example": "sf_3f9a1c7e5"
           },
           "scopes": {
             "type": "array",
@@ -24826,8 +27388,8 @@
               "type": "string"
             },
             "example": [
-              "emails:send",
-              "domains:read"
+              "email:send",
+              "domain:read"
             ]
           },
           "mcp_confirmations": {
@@ -25006,7 +27568,7 @@
           },
           "prefix": {
             "type": "string",
-            "example": "sf_live_a"
+            "example": "sf_3f9a1c7e5"
           },
           "scopes": {
             "type": "array",
@@ -25112,8 +27674,7 @@
       "CreateWebhookRequest": {
         "type": "object",
         "required": [
-          "url",
-          "events"
+          "url"
         ],
         "properties": {
           "url": {
@@ -25148,10 +27709,17 @@
                 "contact.subscribed",
                 "inbox.email.received",
                 "inbox.thread.assigned",
-                "inbox.thread.unassigned"
+                "inbox.thread.unassigned",
+                "blocklist.listed",
+                "blocklist.delisted",
+                "automation.enrolled",
+                "automation.exited",
+                "automation.completed",
+                "automation.goal_reached",
+                "automation.paused"
               ]
             },
-            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.",
+            "description": "List of event types to subscribe to. Leave it out to subscribe to every event. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.",
             "example": [
               "email.delivered",
               "email.bounced"
@@ -25203,10 +27771,17 @@
                 "contact.subscribed",
                 "inbox.email.received",
                 "inbox.thread.assigned",
-                "inbox.thread.unassigned"
+                "inbox.thread.unassigned",
+                "blocklist.listed",
+                "blocklist.delisted",
+                "automation.enrolled",
+                "automation.exited",
+                "automation.completed",
+                "automation.goal_reached",
+                "automation.paused"
               ]
             },
-            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.",
+            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.",
             "example": [
               "email.delivered",
               "email.bounced"
@@ -25287,7 +27862,7 @@
             "format": "date-time"
           },
           "payload": {
-            "description": "The body that was sent, parsed as JSON"
+            "description": "The body that was sent, parsed as JSON: { type, data, timestamp }. In email events data.to is every To address of the email; email.bounced adds bounced_recipients and email.complained adds complained_recipients, the addresses Amazon SES reported."
           }
         }
       },
@@ -25440,7 +28015,14 @@
                 "contact.subscribed",
                 "inbox.email.received",
                 "inbox.thread.assigned",
-                "inbox.thread.unassigned"
+                "inbox.thread.unassigned",
+                "blocklist.listed",
+                "blocklist.delisted",
+                "automation.enrolled",
+                "automation.exited",
+                "automation.completed",
+                "automation.goal_reached",
+                "automation.paused"
               ]
             },
             "example": [
@@ -25522,7 +28104,14 @@
                 "contact.subscribed",
                 "inbox.email.received",
                 "inbox.thread.assigned",
-                "inbox.thread.unassigned"
+                "inbox.thread.unassigned",
+                "blocklist.listed",
+                "blocklist.delisted",
+                "automation.enrolled",
+                "automation.exited",
+                "automation.completed",
+                "automation.goal_reached",
+                "automation.paused"
               ]
             },
             "example": [
@@ -25965,7 +28554,7 @@
               "tier": {
                 "type": "string",
                 "example": "growth",
-                "description": "The plan: free, starter, growth or scale."
+                "description": "The team's plan: free, starter, growth or scale. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails."
               }
             }
           },
@@ -26004,7 +28593,7 @@
                   },
                   "hard_bounced": {
                     "type": "integer",
-                    "description": "Bounce events SES marked Permanent or Undetermined, not counting refusals by the SES account-level suppression list"
+                    "description": "Bounce events SES marked Permanent or Undetermined, not counting sends SES refused itself (OnAccountSuppressionList, OnTenantSuppressionList, EmailValidationSuppressed)"
                   },
                   "soft_bounced": {
                     "type": "integer",
@@ -26608,6 +29197,32 @@
                   }
                 },
                 "description": "Members plus pending invitations, as the seat limit counts them"
+              },
+              "email_validations": {
+                "type": "object",
+                "description": "Email Validation API use this month; present only for teams with it enabled",
+                "required": [
+                  "checks",
+                  "paid_checks",
+                  "credits_used"
+                ],
+                "properties": {
+                  "checks": {
+                    "type": "integer",
+                    "example": 120,
+                    "description": "Addresses checked, free and paid"
+                  },
+                  "paid_checks": {
+                    "type": "integer",
+                    "example": 40,
+                    "description": "Paid Amazon SES checks"
+                  },
+                  "credits_used": {
+                    "type": "integer",
+                    "example": 600,
+                    "description": "Email credits those checks used"
+                  }
+                }
               }
             }
           },
@@ -27229,6 +29844,1001 @@
             }
           }
         }
+      },
+      "SendEventRequest": {
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.:-]{1,64}$",
+            "example": "signed_up",
+            "description": "The event name; name is accepted too. The smtpfast: prefix is reserved."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "jane@example.com",
+            "description": "The contact, by address"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The contact, by id"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Event properties, at most 8 KB; properties is accepted too. Automation conditions and filters read them as event.<key>.",
+            "example": {
+              "source": "checkout"
+            }
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened, within the last 30 days. Defaults to now."
+          },
+          "create_contact": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add the contact when the email is not one yet"
+          }
+        }
+      },
+      "ContactEvent": {
+        "type": "object",
+        "required": [
+          "object",
+          "id",
+          "event",
+          "contact_id",
+          "payload",
+          "occurred_at",
+          "created_at"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "event"
+          },
+          "id": {
+            "type": "string",
+            "example": "clx_event123"
+          },
+          "event": {
+            "type": "string",
+            "example": "signed_up"
+          },
+          "contact_id": {
+            "type": "string",
+            "example": "clx_contact123"
+          },
+          "payload": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AutomationStep": {
+        "type": "object",
+        "required": [
+          "key",
+          "type",
+          "config"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$",
+            "example": "welcome"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "trigger",
+              "send_email",
+              "delay",
+              "wait_until",
+              "condition",
+              "add_to_segment",
+              "remove_from_segment"
+            ]
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Depends on type; see the automations guide."
+          }
+        }
+      },
+      "AutomationConnection": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "trigger"
+          },
+          "to": {
+            "type": "string",
+            "example": "welcome"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "default",
+              "condition_met",
+              "condition_not_met"
+            ],
+            "default": "default"
+          }
+        }
+      },
+      "AutomationSummary": {
+        "type": "object",
+        "required": [
+          "object",
+          "id",
+          "name",
+          "description",
+          "status",
+          "paused_reason",
+          "has_unpublished_changes",
+          "trigger",
+          "created_at",
+          "updated_at",
+          "published_version",
+          "stats"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "automation"
+          },
+          "id": {
+            "type": "string",
+            "example": "clx_automation123"
+          },
+          "name": {
+            "type": "string",
+            "example": "Welcome series"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused",
+              "archived"
+            ]
+          },
+          "paused_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "manual"
+          },
+          "paused_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_unpublished_changes": {
+            "type": "boolean"
+          },
+          "trigger": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The published trigger",
+            "properties": {
+              "type": {
+                "type": "string",
+                "example": "form_confirmed"
+              },
+              "ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "required": [
+              "active",
+              "entered_30d",
+              "completed_30d",
+              "goal_30d"
+            ],
+            "properties": {
+              "active": {
+                "type": "integer"
+              },
+              "entered_30d": {
+                "type": "integer"
+              },
+              "completed_30d": {
+                "type": "integer"
+              },
+              "goal_30d": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "Automation": {
+        "type": "object",
+        "required": [
+          "object",
+          "id",
+          "name",
+          "description",
+          "status",
+          "paused_reason",
+          "has_unpublished_changes",
+          "trigger",
+          "created_at",
+          "updated_at",
+          "steps",
+          "connections",
+          "settings",
+          "published"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "automation"
+          },
+          "id": {
+            "type": "string",
+            "example": "clx_automation123"
+          },
+          "name": {
+            "type": "string",
+            "example": "Welcome series"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused",
+              "archived"
+            ]
+          },
+          "paused_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "manual"
+          },
+          "paused_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_unpublished_changes": {
+            "type": "boolean"
+          },
+          "trigger": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The published trigger",
+            "properties": {
+              "type": {
+                "type": "string",
+                "example": "form_confirmed"
+              },
+              "ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationStep"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationConnection"
+            }
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Re-entry, goal, exits, send window, and the default sender, topic and tracking.",
+            "example": {
+              "reentry": "once",
+              "from": "Acme <hello@yourdomain.com>"
+            }
+          },
+          "published": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The version new runs use",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "example": 1
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AutomationStep"
+                }
+              },
+              "connections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AutomationConnection"
+                }
+              },
+              "settings": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Re-entry, goal, exits, send window, and the default sender, topic and tracking.",
+                "example": {
+                  "reentry": "once",
+                  "from": "Acme <hello@yourdomain.com>"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CreateAutomationRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Welcome series"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationStep"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationConnection"
+            }
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Re-entry, goal, exits, send window, and the default sender, topic and tracking.",
+            "example": {
+              "reentry": "once",
+              "from": "Acme <hello@yourdomain.com>"
+            }
+          }
+        }
+      },
+      "UpdateAutomationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationStep"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationConnection"
+            }
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Re-entry, goal, exits, send window, and the default sender, topic and tracking.",
+            "example": {
+              "reentry": "once",
+              "from": "Acme <hello@yourdomain.com>"
+            }
+          }
+        }
+      },
+      "StartAutomationRunRequest": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "jane@example.com"
+          },
+          "test": {
+            "type": "boolean",
+            "default": false,
+            "description": "Waits of one minute; only for a team member's own address"
+          }
+        }
+      },
+      "AutomationRun": {
+        "type": "object",
+        "required": [
+          "object",
+          "id",
+          "automation_id",
+          "version",
+          "status",
+          "exit_reason",
+          "contact",
+          "step_key",
+          "test",
+          "started_at",
+          "completed_at",
+          "created_at"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "automation_run"
+          },
+          "id": {
+            "type": "string"
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "exited",
+              "failed"
+            ]
+          },
+          "exit_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "unsubscribed"
+          },
+          "contact": {
+            "type": "object",
+            "required": [
+              "id",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            }
+          },
+          "step_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step the run is at"
+          },
+          "next_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "goal_reached_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "test": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "steps": {
+            "type": "array",
+            "description": "On a single run: what each step did",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "sent",
+                    "skipped",
+                    "yes",
+                    "no",
+                    "done",
+                    "failed"
+                  ]
+                },
+                "skip_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AutomationMetrics": {
+        "type": "object",
+        "required": [
+          "object",
+          "automation_id",
+          "from",
+          "to",
+          "entered",
+          "active",
+          "completed",
+          "exited",
+          "failed",
+          "goal_reached",
+          "goal_rate",
+          "exit_reasons",
+          "steps"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "automation_metrics"
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "entered": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "integer"
+          },
+          "completed": {
+            "type": "integer"
+          },
+          "exited": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "goal_reached": {
+            "type": "integer"
+          },
+          "goal_rate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exit_reasons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "sent": {
+                  "type": "integer"
+                },
+                "skipped": {
+                  "type": "integer"
+                },
+                "condition_yes": {
+                  "type": "integer"
+                },
+                "condition_no": {
+                  "type": "integer"
+                },
+                "done": {
+                  "type": "integer"
+                },
+                "delivered": {
+                  "type": "integer"
+                },
+                "opened": {
+                  "type": "integer"
+                },
+                "clicked": {
+                  "type": "integer"
+                },
+                "unsubscribed": {
+                  "type": "integer"
+                },
+                "bounced": {
+                  "type": "integer"
+                },
+                "complained": {
+                  "type": "integer"
+                },
+                "waiting_now": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "EmailValidation": {
+        "type": "object",
+        "required": [
+          "object",
+          "email",
+          "result",
+          "checks",
+          "did_you_mean",
+          "source",
+          "credits_used"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "email_validation"
+          },
+          "email": {
+            "type": "string",
+            "example": "jane@example.org",
+            "description": "The address as checked: trimmed and in lower case"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "deliverable",
+              "risky",
+              "undeliverable",
+              "unknown"
+            ],
+            "description": "deliverable: send to it. risky: it may bounce, or is disposable or random input. undeliverable: it will not receive mail. unknown: no answer."
+          },
+          "checks": {
+            "type": "object",
+            "required": [
+              "syntax",
+              "dns",
+              "mailbox",
+              "role",
+              "disposable",
+              "random"
+            ],
+            "properties": {
+              "syntax": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The address has valid syntax. Confidence high, medium or low; null when it was not checked."
+              },
+              "dns": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The domain has DNS records that take mail. Confidence high, medium or low; null when it was not checked."
+              },
+              "mailbox": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The mailbox exists. Confidence high, medium or low; null when it was not checked."
+              },
+              "role": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "A role address such as info@ or support@. Confidence high, medium or low; null when it was not checked."
+              },
+              "disposable": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "A disposable (throwaway) mailbox. Confidence high, medium or low; null when it was not checked."
+              },
+              "random": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The address looks randomly generated. Confidence high, medium or low; null when it was not checked."
+              }
+            }
+          },
+          "did_you_mean": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": null,
+            "description": "The address with a common domain typo fixed, such as gmial.com to gmail.com"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "cache",
+              "ses"
+            ],
+            "description": "local: our free checks answered. cache: free, within 30 days of this team's own paid check of the address (repeats do not extend it). ses: a paid check now."
+          },
+          "credits_used": {
+            "type": "integer",
+            "example": 15,
+            "description": "Email credits this address used: 15 for a paid check, else 0"
+          }
+        }
+      },
+      "EmailValidationList": {
+        "type": "object",
+        "required": [
+          "object",
+          "has_more",
+          "data",
+          "credits_used"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "list"
+          },
+          "has_more": {
+            "type": "boolean",
+            "example": false
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailValidation"
+            }
+          },
+          "credits_used": {
+            "type": "integer",
+            "example": 30,
+            "description": "Email credits the whole batch used"
+          }
+        }
       }
     }
   },
@@ -27256,6 +30866,10 @@
     {
       "name": "Broadcasts",
       "description": "Create, test, schedule, cancel, and measure broadcast campaigns"
+    },
+    {
+      "name": "Automations",
+      "description": "Flows each contact goes through on their own: a trigger, then emails, waits and conditions, in Resend-compatible steps and connections"
     },
     {
       "name": "Templates",
