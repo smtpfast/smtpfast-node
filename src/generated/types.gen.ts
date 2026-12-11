@@ -452,7 +452,7 @@ export type SendEmailRequest = {
      */
     subject?: string;
     /**
-     * Up to 50 name/value pairs, returned on events and webhooks and filterable in logs
+     * Up to 50 name/value pairs. Returned by GET /v1/emails/{id} and on log events, and filterable in logs with tag=name:value. Webhook payloads do not include them.
      */
     tags?: Array<{
         name: string;
@@ -756,15 +756,15 @@ export type ContactList = {
      */
     new_30d?: number;
     /**
-     * The plan's contact limit, with any override for the account
+     * The contact limit of the team's own plan, with any override for the team
      */
     contact_limit?: number;
     /**
-     * The plan's contact limit without overrides
+     * The team's plan contact limit without overrides
      */
     contact_limit_base?: number;
     /**
-     * The plan: free, starter, growth or scale.
+     * The team's own plan: free, starter, growth or scale.
      */
     tier?: string;
 };
@@ -814,6 +814,10 @@ export type CreateContactBatchRequest = {
      * Manual segments to add every contact to, for contacts that do not name their own
      */
     segment_ids?: Array<string>;
+    /**
+     * Start the automations that listen to new contacts and segment joins, for the contacts this request adds. Off by default, so an import starts none.
+     */
+    trigger_automations?: boolean;
 };
 
 export type ContactBatchCreated = {
@@ -943,12 +947,18 @@ export type Suppression = {
     object?: string;
     id: string;
     email: string;
-    reason: 'hard_bounce' | 'complaint' | 'manual' | 'unsubscribe';
+    /**
+     * soft_bounce_repeat: the address soft-bounced 3 times in a row with no delivery in between. metadata.softBounces and metadata.bounceSubType carry the details, diagnostic_code the last reply. failed_validation: Amazon SES checked the address before sending and refused it as undeliverable; the email was not sent and it is not counted as a bounce.
+     */
+    reason: 'hard_bounce' | 'soft_bounce_repeat' | 'failed_validation' | 'complaint' | 'manual' | 'unsubscribe';
     source: string;
     /**
      * all: every send to the address is blocked. marketing: only marketing email is blocked, and email labelled transactional still goes out. A recipient's own unsubscribe is marketing. Hard bounces, complaints and unsubscribes recorded before marketing-only unsubscribes existed are all. A manual suppression is all unless it was created with scope marketing.
      */
     scope: 'all' | 'marketing';
+    /**
+     * permanent for a hard bounce; transient or undetermined for soft_bounce_repeat
+     */
     bounce_type?: string | null;
     diagnostic_code?: string | null;
     feedback_id?: string | null;
@@ -973,7 +983,7 @@ export type SuppressionDeleted = {
     email: string;
     deleted: boolean;
     /**
-     * What happened at Amazon SES's account-level suppression list. Hard-bounce and complaint suppressions are released there too (removed, or absent when SES no longer had it); manual and unsubscribe suppressions are team-specific and skipped. failed means the local suppression is gone but SES could not be updated; a later send to the address may still bounce as OnAccountSuppressionList.
+     * What happened at Amazon SES's suppression list: the account-level list, or your team's own list at SES once your team has one. Hard-bounce and complaint suppressions are released there too (removed, or absent when SES no longer had it); manual and unsubscribe suppressions are team-specific and skipped. failed means the local suppression is gone but SES could not be updated; a later send to the address may still bounce as OnAccountSuppressionList or OnTenantSuppressionList.
      */
     account_list: 'removed' | 'absent' | 'skipped' | 'failed';
 };
@@ -997,6 +1007,9 @@ export type CreateBroadcastRequest = {
      * Not in Resend, and only on create (PATCH ignores it). Start from a template (id or alias): its current content, as the template editor shows it, is copied into the new draft, with declared fallbacks written inline. Fields sent alongside win. name defaults to the template's name.
      */
     template_id?: string;
+    /**
+     * Sender on a verified domain. Give it a display name, "Acme <updates@example.com>": without one most inboxes, Gmail among them, show the local part ("updates") as the sender, and the response carries a from_name_missing warning.
+     */
     from?: string;
     reply_to?: string | null;
     subject?: string;
@@ -1108,6 +1121,10 @@ export type Broadcast = {
     metrics?: BroadcastMetrics;
     created_at: string;
     updated_at: string;
+    /**
+     * Not in Resend. Create, update and send responses only, and only when there is something to check. from_name_missing: the from address has no display name, so recipients see its local part as the sender. Nothing is blocked.
+     */
+    warnings?: Array<SendWarning>;
 };
 
 /**
@@ -1824,6 +1841,10 @@ export type Domain = {
     dmarc_status?: string;
     mail_from_status?: string;
     mail_from_domain?: string | null;
+    /**
+     * GET /v1/domains/{id} only. True when the email provider also emails raw bounce and complaint copies to the Return-Path address. Off for new domains; change it with PATCH /v1/domains/{id}.
+     */
+    feedback_forwarding?: boolean;
     verified_at?: string | null;
     region?: string;
     /**
@@ -2040,9 +2061,9 @@ export type CreateWebhookRequest = {
      */
     url: string;
     /**
-     * List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.
+     * List of event types to subscribe to. Leave it out to subscribe to every event. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.
      */
-    events: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
+    events?: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned' | 'blocklist.listed' | 'blocklist.delisted' | 'automation.enrolled' | 'automation.exited' | 'automation.completed' | 'automation.goal_reached' | 'automation.paused'>;
     /**
      * Payload format. standard is the signed JSON envelope; discord and slack post readable messages to a chat webhook URL. Detected from the URL when left out.
      */
@@ -2055,9 +2076,9 @@ export type UpdateWebhookRequest = {
      */
     url?: string;
     /**
-     * List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.
+     * List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.
      */
-    events?: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
+    events?: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned' | 'blocklist.listed' | 'blocklist.delisted' | 'automation.enrolled' | 'automation.exited' | 'automation.completed' | 'automation.goal_reached' | 'automation.paused'>;
     /**
      * Set to false to pause delivery without deleting the webhook
      */
@@ -2080,7 +2101,7 @@ export type WebhookEvent = {
     status?: 'success' | 'failed' | 'attempting' | 'pending';
     next_attempt_at?: string | null;
     /**
-     * The body that was sent, parsed as JSON
+     * The body that was sent, parsed as JSON: { type, data, timestamp }. In email events data.to is every To address of the email; email.bounced adds bounced_recipients and email.complained adds complained_recipients, the addresses Amazon SES reported.
      */
     payload?: unknown;
 };
@@ -2117,7 +2138,7 @@ export type WebhookDelivery = {
 export type Webhook = {
     id: string;
     url: string;
-    events: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
+    events: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned' | 'blocklist.listed' | 'blocklist.delisted' | 'automation.enrolled' | 'automation.exited' | 'automation.completed' | 'automation.goal_reached' | 'automation.paused'>;
     active: boolean;
     format?: 'standard' | 'discord' | 'slack';
     /**
@@ -2134,7 +2155,7 @@ export type Webhook = {
 export type WebhookUpdated = {
     id: string;
     url: string;
-    events: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned'>;
+    events: Array<'email.scheduled' | 'email.sent' | 'email.delivered' | 'email.delivery_delayed' | 'email.bounced' | 'email.complained' | 'email.opened' | 'email.clicked' | 'email.failed' | 'email.suppressed' | 'email.unsubscribed' | 'email.received' | 'domain.created' | 'domain.updated' | 'domain.deleted' | 'contact.created' | 'contact.updated' | 'contact.deleted' | 'contact.subscribed' | 'inbox.email.received' | 'inbox.thread.assigned' | 'inbox.thread.unassigned' | 'blocklist.listed' | 'blocklist.delisted' | 'automation.enrolled' | 'automation.exited' | 'automation.completed' | 'automation.goal_reached' | 'automation.paused'>;
     format: 'standard' | 'discord' | 'slack';
     active: boolean;
 };
@@ -2319,7 +2340,7 @@ export type Analytics = {
         bounced?: number;
         limit?: number;
         /**
-         * The plan: free, starter, growth or scale.
+         * The team's plan: free, starter, growth or scale. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails.
          */
         tier?: string;
     };
@@ -2341,7 +2362,7 @@ export type Analytics = {
             sent?: number;
             delivered?: number;
             /**
-             * Bounce events SES marked Permanent or Undetermined, not counting refusals by the SES account-level suppression list
+             * Bounce events SES marked Permanent or Undetermined, not counting sends SES refused itself (OnAccountSuppressionList, OnTenantSuppressionList, EmailValidationSuppressed)
              */
             hard_bounced?: number;
             /**
@@ -2560,6 +2581,23 @@ export type Billing = {
             used: number;
             limit: number;
         };
+        /**
+         * Email Validation API use this month; present only for teams with it enabled
+         */
+        email_validations?: {
+            /**
+             * Addresses checked, free and paid
+             */
+            checks: number;
+            /**
+             * Paid Amazon SES checks
+             */
+            paid_checks: number;
+            /**
+             * Email credits those checks used
+             */
+            credits_used: number;
+        };
     };
     /**
      * The plan above this one, with its price and limits; null on the top plan
@@ -2763,6 +2801,303 @@ export type UpdateContactTopicsRequest = {
         id: string;
         subscription: 'opt_in' | 'opt_out';
     }>;
+};
+
+export type SendEventRequest = {
+    /**
+     * The event name; name is accepted too. The smtpfast: prefix is reserved.
+     */
+    event: string;
+    /**
+     * The contact, by address
+     */
+    email?: string;
+    /**
+     * The contact, by id
+     */
+    contact_id?: string;
+    /**
+     * Event properties, at most 8 KB; properties is accepted too. Automation conditions and filters read them as event.<key>.
+     */
+    payload?: {
+        [key: string]: unknown;
+    };
+    /**
+     * When it happened, within the last 30 days. Defaults to now.
+     */
+    occurred_at?: string;
+    /**
+     * Add the contact when the email is not one yet
+     */
+    create_contact?: boolean;
+};
+
+export type ContactEvent = {
+    object: string;
+    id: string;
+    event: string;
+    contact_id: string;
+    payload: {
+        [key: string]: unknown;
+    } | null;
+    occurred_at: string;
+    created_at: string;
+};
+
+export type AutomationStep = {
+    key: string;
+    type: 'trigger' | 'send_email' | 'delay' | 'wait_until' | 'condition' | 'add_to_segment' | 'remove_from_segment';
+    /**
+     * Depends on type; see the automations guide.
+     */
+    config: {
+        [key: string]: unknown;
+    };
+};
+
+export type AutomationConnection = {
+    from: string;
+    to: string;
+    type?: 'default' | 'condition_met' | 'condition_not_met';
+};
+
+export type AutomationSummary = {
+    object: string;
+    id: string;
+    name: string;
+    description: string | null;
+    status: 'draft' | 'active' | 'paused' | 'archived';
+    paused_reason: string | null;
+    paused_detail?: string | null;
+    paused_at?: string | null;
+    has_unpublished_changes: boolean;
+    /**
+     * The published trigger
+     */
+    trigger: {
+        type?: string;
+        ref?: string | null;
+    } | null;
+    activated_at?: string | null;
+    archived_at?: string | null;
+    created_at: string;
+    updated_at: string;
+    published_version: number | null;
+    stats: {
+        active: number;
+        entered_30d: number;
+        completed_30d: number;
+        goal_30d: number;
+    };
+};
+
+export type Automation = {
+    object: string;
+    id: string;
+    name: string;
+    description: string | null;
+    status: 'draft' | 'active' | 'paused' | 'archived';
+    paused_reason: string | null;
+    paused_detail?: string | null;
+    paused_at?: string | null;
+    has_unpublished_changes: boolean;
+    /**
+     * The published trigger
+     */
+    trigger: {
+        type?: string;
+        ref?: string | null;
+    } | null;
+    activated_at?: string | null;
+    archived_at?: string | null;
+    created_at: string;
+    updated_at: string;
+    steps: Array<AutomationStep>;
+    connections: Array<AutomationConnection>;
+    /**
+     * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+     */
+    settings: {
+        [key: string]: unknown;
+    };
+    /**
+     * The version new runs use
+     */
+    published: {
+        id?: string;
+        version?: number;
+        created_at?: string;
+        steps?: Array<AutomationStep>;
+        connections?: Array<AutomationConnection>;
+        /**
+         * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+         */
+        settings?: {
+            [key: string]: unknown;
+        };
+    } | null;
+};
+
+export type CreateAutomationRequest = {
+    name: string;
+    description?: string | null;
+    steps?: Array<AutomationStep>;
+    connections?: Array<AutomationConnection>;
+    /**
+     * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+     */
+    settings?: {
+        [key: string]: unknown;
+    };
+};
+
+export type UpdateAutomationRequest = {
+    name?: string;
+    description?: string | null;
+    steps?: Array<AutomationStep>;
+    connections?: Array<AutomationConnection>;
+    /**
+     * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+     */
+    settings?: {
+        [key: string]: unknown;
+    };
+};
+
+export type StartAutomationRunRequest = {
+    contact_id?: string;
+    email?: string;
+    /**
+     * Waits of one minute; only for a team member's own address
+     */
+    test?: boolean;
+};
+
+export type AutomationRun = {
+    object: string;
+    id: string;
+    automation_id: string;
+    version: number | null;
+    status: 'running' | 'completed' | 'exited' | 'failed';
+    exit_reason: string | null;
+    contact: {
+        id: string;
+        email: string;
+    };
+    /**
+     * The step the run is at
+     */
+    step_key: string | null;
+    next_run_at?: string | null;
+    goal_reached_at?: string | null;
+    test: boolean;
+    started_at: string;
+    completed_at: string | null;
+    created_at: string;
+    /**
+     * On a single run: what each step did
+     */
+    steps?: Array<{
+        key?: string;
+        type?: string;
+        outcome?: 'sent' | 'skipped' | 'yes' | 'no' | 'done' | 'failed';
+        skip_reason?: string | null;
+        email_id?: string | null;
+        created_at?: string;
+    }>;
+};
+
+export type AutomationMetrics = {
+    object: string;
+    automation_id: string;
+    from: string;
+    to: string;
+    version?: number | null;
+    entered: number;
+    active: number;
+    completed: number;
+    exited: number;
+    failed: number;
+    goal_reached: number;
+    goal_rate: number | null;
+    exit_reasons: {
+        [key: string]: number;
+    };
+    steps: Array<{
+        key?: string;
+        sent?: number;
+        skipped?: number;
+        condition_yes?: number;
+        condition_no?: number;
+        done?: number;
+        delivered?: number;
+        opened?: number;
+        clicked?: number;
+        unsubscribed?: number;
+        bounced?: number;
+        complained?: number;
+        waiting_now?: number;
+    }>;
+};
+
+export type EmailValidation = {
+    object: string;
+    /**
+     * The address as checked: trimmed and in lower case
+     */
+    email: string;
+    /**
+     * deliverable: send to it. risky: it may bounce, or is disposable or random input. undeliverable: it will not receive mail. unknown: no answer.
+     */
+    result: 'deliverable' | 'risky' | 'undeliverable' | 'unknown';
+    checks: {
+        /**
+         * The address has valid syntax. Confidence high, medium or low; null when it was not checked.
+         */
+        syntax: 'high' | 'medium' | 'low' | null;
+        /**
+         * The domain has DNS records that take mail. Confidence high, medium or low; null when it was not checked.
+         */
+        dns: 'high' | 'medium' | 'low' | null;
+        /**
+         * The mailbox exists. Confidence high, medium or low; null when it was not checked.
+         */
+        mailbox: 'high' | 'medium' | 'low' | null;
+        /**
+         * A role address such as info@ or support@. Confidence high, medium or low; null when it was not checked.
+         */
+        role: 'high' | 'medium' | 'low' | null;
+        /**
+         * A disposable (throwaway) mailbox. Confidence high, medium or low; null when it was not checked.
+         */
+        disposable: 'high' | 'medium' | 'low' | null;
+        /**
+         * The address looks randomly generated. Confidence high, medium or low; null when it was not checked.
+         */
+        random: 'high' | 'medium' | 'low' | null;
+    };
+    /**
+     * The address with a common domain typo fixed, such as gmial.com to gmail.com
+     */
+    did_you_mean: string | null;
+    /**
+     * local: our free checks answered. cache: free, within 30 days of this team's own paid check of the address (repeats do not extend it). ses: a paid check now.
+     */
+    source: 'local' | 'cache' | 'ses';
+    /**
+     * Email credits this address used: 15 for a paid check, else 0
+     */
+    credits_used: number;
+};
+
+export type EmailValidationList = {
+    object: string;
+    has_more: boolean;
+    data: Array<EmailValidation>;
+    /**
+     * Email credits the whole batch used
+     */
+    credits_used: number;
 };
 
 export type TemplateVariableWritable = {
@@ -3078,6 +3413,10 @@ export type SendEmailErrors = {
      */
     401: Error;
     /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
      * Forbidden - domain not verified or insufficient permissions
      */
     403: Error;
@@ -3132,6 +3471,10 @@ export type SendEmailBatchErrors = {
      * Invalid or missing API key
      */
     401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
     /**
      * Forbidden - domain not verified or insufficient permissions
      */
@@ -3574,6 +3917,132 @@ export type ListClickedLinksResponses = {
 };
 
 export type ListClickedLinksResponse = ListClickedLinksResponses[keyof ListClickedLinksResponses];
+
+export type ValidateEmailData = {
+    body: {
+        email: string;
+    };
+    headers?: {
+        /**
+         * Up to 255 characters are used. A retry with the same key and body within 24 hours returns the first answer and is not charged again.
+         */
+        'Idempotency-Key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/emails/validate';
+};
+
+export type ValidateEmailErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+    /**
+     * Amazon SES could not answer - retry after the Retry-After header; nothing was charged
+     */
+    503: Error;
+};
+
+export type ValidateEmailError = ValidateEmailErrors[keyof ValidateEmailErrors];
+
+export type ValidateEmailResponses = {
+    /**
+     * The answer
+     */
+    200: EmailValidation;
+};
+
+export type ValidateEmailResponse = ValidateEmailResponses[keyof ValidateEmailResponses];
+
+export type ValidateEmailBatchData = {
+    body: {
+        emails: Array<string>;
+    };
+    headers?: {
+        /**
+         * Up to 255 characters are used. A retry with the same key and body within 24 hours returns the first answer and is not charged again.
+         */
+        'Idempotency-Key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/emails/validate/batch';
+};
+
+export type ValidateEmailBatchErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ValidateEmailBatchError = ValidateEmailBatchErrors[keyof ValidateEmailBatchErrors];
+
+export type ValidateEmailBatchResponses = {
+    /**
+     * One answer per address
+     */
+    200: EmailValidationList;
+};
+
+export type ValidateEmailBatchResponse = ValidateEmailBatchResponses[keyof ValidateEmailBatchResponses];
 
 export type ListReceivedEmailsData = {
     body?: never;
@@ -6676,9 +7145,16 @@ export type GetCapabilitiesResponses = {
         team_sending_status: string | null;
         account: {
             /**
-             * The plan: free, starter, growth or scale.
+             * The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
              */
             tier?: string;
+            /**
+             * paid, free, or none for a team that has no plan yet and cannot send until it chooses one or is granted the free plan.
+             */
+            plan_status?: 'paid' | 'free' | 'none';
+            /**
+             * The account of the user who created the key.
+             */
             status?: string;
         };
         /**
@@ -8018,6 +8494,1029 @@ export type UpdateTopicResponses = {
 
 export type UpdateTopicResponse = UpdateTopicResponses[keyof UpdateTopicResponses];
 
+export type ListEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Only this contact's events
+         */
+        contact_id?: string;
+        /**
+         * Only the events of the contact with this address
+         */
+        email?: string;
+        /**
+         * Only events with this name
+         */
+        name?: string;
+        limit?: number;
+        /**
+         * The id of the last event of the previous page
+         */
+        after?: string;
+    };
+    url: '/v1/events';
+};
+
+export type ListEventsErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListEventsError = ListEventsErrors[keyof ListEventsErrors];
+
+export type ListEventsResponses = {
+    /**
+     * The events
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<ContactEvent>;
+    };
+};
+
+export type ListEventsResponse = ListEventsResponses[keyof ListEventsResponses];
+
+export type CreateEventData = {
+    body: SendEventRequest;
+    headers?: {
+        /**
+         * Any string up to 255 characters; a retry with the same key and body returns the first event
+         */
+        'Idempotency-Key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/events';
+};
+
+export type CreateEventErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type CreateEventError = CreateEventErrors[keyof CreateEventErrors];
+
+export type CreateEventResponses = {
+    /**
+     * Event accepted
+     */
+    202: {
+        object: string;
+        id: string;
+    };
+};
+
+export type CreateEventResponse = CreateEventResponses[keyof CreateEventResponses];
+
+export type SendEventData = {
+    body: SendEventRequest;
+    headers?: {
+        /**
+         * Any string up to 255 characters; a retry with the same key and body returns the first event
+         */
+        'Idempotency-Key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/events/send';
+};
+
+export type SendEventErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type SendEventError = SendEventErrors[keyof SendEventErrors];
+
+export type SendEventResponses = {
+    /**
+     * Event accepted
+     */
+    202: {
+        object: string;
+        id: string;
+    };
+};
+
+export type SendEventResponse = SendEventResponses[keyof SendEventResponses];
+
+export type ListAutomationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * draft, active, paused or archived, comma-separated. Resend's enabled (active) and disabled (draft and paused) work too.
+         */
+        status?: string;
+        limit?: number;
+        /**
+         * The id of the last automation of the previous page
+         */
+        after?: string;
+    };
+    url: '/v1/automations';
+};
+
+export type ListAutomationsErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListAutomationsError = ListAutomationsErrors[keyof ListAutomationsErrors];
+
+export type ListAutomationsResponses = {
+    /**
+     * The automations
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<AutomationSummary>;
+    };
+};
+
+export type ListAutomationsResponse = ListAutomationsResponses[keyof ListAutomationsResponses];
+
+export type CreateAutomationData = {
+    body: CreateAutomationRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/automations';
+};
+
+export type CreateAutomationErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type CreateAutomationError = CreateAutomationErrors[keyof CreateAutomationErrors];
+
+export type CreateAutomationResponses = {
+    /**
+     * The new draft
+     */
+    201: Automation;
+};
+
+export type CreateAutomationResponse = CreateAutomationResponses[keyof CreateAutomationResponses];
+
+export type DeleteAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}';
+};
+
+export type DeleteAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type DeleteAutomationError = DeleteAutomationErrors[keyof DeleteAutomationErrors];
+
+export type DeleteAutomationResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        object: string;
+        id: string;
+        deleted: boolean;
+    };
+};
+
+export type DeleteAutomationResponse = DeleteAutomationResponses[keyof DeleteAutomationResponses];
+
+export type GetAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}';
+};
+
+export type GetAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetAutomationError = GetAutomationErrors[keyof GetAutomationErrors];
+
+export type GetAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type GetAutomationResponse = GetAutomationResponses[keyof GetAutomationResponses];
+
+export type UpdateAutomationData = {
+    body: UpdateAutomationRequest;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}';
+};
+
+export type UpdateAutomationErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type UpdateAutomationError = UpdateAutomationErrors[keyof UpdateAutomationErrors];
+
+export type UpdateAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type UpdateAutomationResponse = UpdateAutomationResponses[keyof UpdateAutomationResponses];
+
+export type PublishAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/publish';
+};
+
+export type PublishAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type PublishAutomationError = PublishAutomationErrors[keyof PublishAutomationErrors];
+
+export type PublishAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type PublishAutomationResponse = PublishAutomationResponses[keyof PublishAutomationResponses];
+
+export type ActivateAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/activate';
+};
+
+export type ActivateAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ActivateAutomationError = ActivateAutomationErrors[keyof ActivateAutomationErrors];
+
+export type ActivateAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type ActivateAutomationResponse = ActivateAutomationResponses[keyof ActivateAutomationResponses];
+
+export type PauseAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/pause';
+};
+
+export type PauseAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type PauseAutomationError = PauseAutomationErrors[keyof PauseAutomationErrors];
+
+export type PauseAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type PauseAutomationResponse = PauseAutomationResponses[keyof PauseAutomationResponses];
+
+export type ResumeAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/resume';
+};
+
+export type ResumeAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ResumeAutomationError = ResumeAutomationErrors[keyof ResumeAutomationErrors];
+
+export type ResumeAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type ResumeAutomationResponse = ResumeAutomationResponses[keyof ResumeAutomationResponses];
+
+export type ArchiveAutomationData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/archive';
+};
+
+export type ArchiveAutomationErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ArchiveAutomationError = ArchiveAutomationErrors[keyof ArchiveAutomationErrors];
+
+export type ArchiveAutomationResponses = {
+    /**
+     * The automation
+     */
+    200: Automation;
+};
+
+export type ArchiveAutomationResponse = ArchiveAutomationResponses[keyof ArchiveAutomationResponses];
+
+export type GetAutomationMetricsData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Start of the window (ISO 8601); defaults to 30 days before to
+         */
+        from?: string;
+        /**
+         * End of the window (ISO 8601); defaults to now
+         */
+        to?: string;
+        /**
+         * Only runs of this published version
+         */
+        version?: number;
+    };
+    url: '/v1/automations/{id}/metrics';
+};
+
+export type GetAutomationMetricsErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetAutomationMetricsError = GetAutomationMetricsErrors[keyof GetAutomationMetricsErrors];
+
+export type GetAutomationMetricsResponses = {
+    /**
+     * The numbers
+     */
+    200: AutomationMetrics;
+};
+
+export type GetAutomationMetricsResponse = GetAutomationMetricsResponses[keyof GetAutomationMetricsResponses];
+
+export type ListAutomationRunsData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: {
+        status?: string;
+        contact_id?: string;
+        email?: string;
+        limit?: number;
+        /**
+         * The id of the last run of the previous page
+         */
+        after?: string;
+    };
+    url: '/v1/automations/{id}/runs';
+};
+
+export type ListAutomationRunsErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListAutomationRunsError = ListAutomationRunsErrors[keyof ListAutomationRunsErrors];
+
+export type ListAutomationRunsResponses = {
+    /**
+     * The runs
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<AutomationRun>;
+    };
+};
+
+export type ListAutomationRunsResponse = ListAutomationRunsResponses[keyof ListAutomationRunsResponses];
+
+export type StartAutomationRunData = {
+    body: StartAutomationRunRequest;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/runs';
+};
+
+export type StartAutomationRunErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type StartAutomationRunError = StartAutomationRunErrors[keyof StartAutomationRunErrors];
+
+export type StartAutomationRunResponses = {
+    /**
+     * The new run
+     */
+    201: AutomationRun;
+};
+
+export type StartAutomationRunResponse = StartAutomationRunResponses[keyof StartAutomationRunResponses];
+
+export type GetAutomationRunData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+        /**
+         * The run id
+         */
+        runId: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/runs/{runId}';
+};
+
+export type GetAutomationRunErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetAutomationRunError = GetAutomationRunErrors[keyof GetAutomationRunErrors];
+
+export type GetAutomationRunResponses = {
+    /**
+     * The run
+     */
+    200: AutomationRun;
+};
+
+export type GetAutomationRunResponse = GetAutomationRunResponses[keyof GetAutomationRunResponses];
+
+export type CancelAutomationRunData = {
+    body?: never;
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+        /**
+         * The run id
+         */
+        runId: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/runs/{runId}/cancel';
+};
+
+export type CancelAutomationRunErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type CancelAutomationRunError = CancelAutomationRunErrors[keyof CancelAutomationRunErrors];
+
+export type CancelAutomationRunResponses = {
+    /**
+     * The run
+     */
+    200: AutomationRun;
+};
+
+export type CancelAutomationRunResponse = CancelAutomationRunResponses[keyof CancelAutomationRunResponses];
+
 export type AddSuppressionsBatchData = {
     body: {
         emails: Array<string>;
@@ -8118,9 +9617,9 @@ export type ListSuppressionsData = {
          */
         q?: string;
         /**
-         * Filter by suppression reason
+         * Filter by suppression reason. soft_bounce_repeat: suppressed after 3 soft bounces in a row with no delivery in between. failed_validation: Amazon SES refused the address as undeliverable before sending.
          */
-        reason?: 'all' | 'hard_bounce' | 'complaint' | 'manual' | 'unsubscribe';
+        reason?: 'all' | 'hard_bounce' | 'soft_bounce_repeat' | 'failed_validation' | 'complaint' | 'manual' | 'unsubscribe';
         /**
          * Number of suppressions to return
          */
@@ -8749,6 +10248,10 @@ export type SendBroadcastErrors = {
      */
     401: Error;
     /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
      * Forbidden - domain not verified or insufficient permissions
      */
     403: Error;
@@ -8946,6 +10449,10 @@ export type SendBroadcastTestErrors = {
      * Invalid or missing API key
      */
     401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
     /**
      * Forbidden - domain not verified or insufficient permissions
      */
@@ -9534,7 +11041,11 @@ export type GetDomainResponse = GetDomainResponses[keyof GetDomainResponses];
 
 export type UpdateDomainReceivingData = {
     body: {
-        receiving_enabled: boolean;
+        receiving_enabled?: boolean;
+        /**
+         * Email bounce and complaint copies to the Return-Path address. Off for new domains.
+         */
+        feedback_forwarding?: boolean;
     };
     path: {
         /**
@@ -9580,6 +11091,10 @@ export type UpdateDomainReceivingErrors = {
      */
     500: Error;
     /**
+     * Error
+     */
+    502: Error;
+    /**
      * Stripe could not be reached - retry shortly
      */
     503: Error;
@@ -9589,11 +11104,15 @@ export type UpdateDomainReceivingError = UpdateDomainReceivingErrors[keyof Updat
 
 export type UpdateDomainReceivingResponses = {
     /**
-     * Receiving settings
+     * The settings that were changed
      */
     200: {
         id?: string;
         receiving?: DomainReceiving;
+        /**
+         * Present when feedback_forwarding was sent
+         */
+        feedback_forwarding?: boolean;
     };
 };
 

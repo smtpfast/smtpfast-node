@@ -44,6 +44,12 @@ export function createResources(core: Core) {
       /** List clicked links. `GET /v1/emails/clicked-links` */
       listClickedLinks: (query?: T.ListClickedLinksData["query"], options?: RequestOptions): Promise<Result<T.ListClickedLinksResponses>> =>
         core.call(sdk.listClickedLinks, { query }, options),
+      /** Validate an email address. `POST /v1/emails/validate` */
+      validate: (body: T.ValidateEmailData["body"], options?: RequestOptions): Promise<Result<T.ValidateEmailResponses>> =>
+        core.call(sdk.validateEmail, { body }, options, true),
+      /** Validate up to 100 addresses. `POST /v1/emails/validate/batch` */
+      validateBatch: (body: T.ValidateEmailBatchData["body"], options?: RequestOptions): Promise<Result<T.ValidateEmailBatchResponses>> =>
+        core.call(sdk.validateEmailBatch, { body }, options, true),
       receiving: {
         /** List received emails. `GET /v1/emails/receiving` */
         list: (query?: T.ListReceivedEmailsData["query"], options?: RequestOptions): Promise<Result<T.ListReceivedEmailsResponses>> =>
@@ -357,6 +363,75 @@ export function createResources(core: Core) {
       delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteTopicResponses>> =>
         core.call(sdk.deleteTopic, { path: { id } }, options),
     },
+    events: {
+      /** List events. `GET /v1/events` */
+      list: (query?: T.ListEventsData["query"], options?: RequestOptions): Promise<Result<T.ListEventsResponses>> =>
+        core.call(sdk.listEvents, { query }, options),
+      /** Every item of list, fetching the following pages as you iterate. */
+      listAll: (query?: Omit<NonNullable<T.ListEventsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListEventsResponses>>> =>
+        core.paginate(sdk.listEvents, { query }, options),
+      /** Send an event. `POST /v1/events` */
+      create: (body: T.CreateEventData["body"], options?: RequestOptions): Promise<Result<T.CreateEventResponses>> =>
+        core.call(sdk.createEvent, { body }, options, true),
+      /** Send an event (Resend path). `POST /v1/events/send` */
+      send: (body: T.SendEventData["body"], options?: RequestOptions): Promise<Result<T.SendEventResponses>> =>
+        core.call(sdk.sendEvent, { body }, options, true),
+    },
+    automations: {
+      /** List automations. `GET /v1/automations` */
+      list: (query?: T.ListAutomationsData["query"], options?: RequestOptions): Promise<Result<T.ListAutomationsResponses>> =>
+        core.call(sdk.listAutomations, { query }, options),
+      /** Every item of list, fetching the following pages as you iterate. */
+      listAll: (query?: Omit<NonNullable<T.ListAutomationsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListAutomationsResponses>>> =>
+        core.paginate(sdk.listAutomations, { query }, options),
+      /** Create an automation. `POST /v1/automations` */
+      create: (body: T.CreateAutomationData["body"], options?: RequestOptions): Promise<Result<T.CreateAutomationResponses>> =>
+        core.call(sdk.createAutomation, { body }, options),
+      /** Get an automation. `GET /v1/automations/{id}` */
+      get: (id: string, options?: RequestOptions): Promise<Result<T.GetAutomationResponses>> =>
+        core.call(sdk.getAutomation, { path: { id } }, options),
+      /** Update an automation. `PATCH /v1/automations/{id}` */
+      update: (id: string, body: T.UpdateAutomationData["body"], options?: RequestOptions): Promise<Result<T.UpdateAutomationResponses>> =>
+        core.call(sdk.updateAutomation, { path: { id }, body }, options),
+      /** Delete an automation. `DELETE /v1/automations/{id}` */
+      delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteAutomationResponses>> =>
+        core.call(sdk.deleteAutomation, { path: { id } }, options),
+      /** Publish an automation. `POST /v1/automations/{id}/publish` */
+      publish: (id: string, options?: RequestOptions): Promise<Result<T.PublishAutomationResponses>> =>
+        core.call(sdk.publishAutomation, { path: { id } }, options),
+      /** Activate an automation. `POST /v1/automations/{id}/activate` */
+      activate: (id: string, options?: RequestOptions): Promise<Result<T.ActivateAutomationResponses>> =>
+        core.call(sdk.activateAutomation, { path: { id } }, options),
+      /** Pause an automation. `POST /v1/automations/{id}/pause` */
+      pause: (id: string, options?: RequestOptions): Promise<Result<T.PauseAutomationResponses>> =>
+        core.call(sdk.pauseAutomation, { path: { id } }, options),
+      /** Resume an automation. `POST /v1/automations/{id}/resume` */
+      resume: (id: string, options?: RequestOptions): Promise<Result<T.ResumeAutomationResponses>> =>
+        core.call(sdk.resumeAutomation, { path: { id } }, options),
+      /** Archive an automation. `POST /v1/automations/{id}/archive` */
+      archive: (id: string, options?: RequestOptions): Promise<Result<T.ArchiveAutomationResponses>> =>
+        core.call(sdk.archiveAutomation, { path: { id } }, options),
+      /** Get automation metrics. `GET /v1/automations/{id}/metrics` */
+      getMetrics: (id: string, query?: T.GetAutomationMetricsData["query"], options?: RequestOptions): Promise<Result<T.GetAutomationMetricsResponses>> =>
+        core.call(sdk.getAutomationMetrics, { path: { id }, query }, options),
+      runs: {
+        /** List automation runs. `GET /v1/automations/{id}/runs` */
+        list: (id: string, query?: T.ListAutomationRunsData["query"], options?: RequestOptions): Promise<Result<T.ListAutomationRunsResponses>> =>
+          core.call(sdk.listAutomationRuns, { path: { id }, query }, options),
+        /** Every item of list, fetching the following pages as you iterate. */
+        listAll: (id: string, query?: Omit<NonNullable<T.ListAutomationRunsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListAutomationRunsResponses>>> =>
+          core.paginate(sdk.listAutomationRuns, { path: { id }, query }, options),
+        /** Start an automation run. `POST /v1/automations/{id}/runs` */
+        start: (id: string, body: T.StartAutomationRunData["body"], options?: RequestOptions): Promise<Result<T.StartAutomationRunResponses>> =>
+          core.call(sdk.startAutomationRun, { path: { id }, body }, options),
+        /** Get an automation run. `GET /v1/automations/{id}/runs/{runId}` */
+        get: (id: string, runId: string, options?: RequestOptions): Promise<Result<T.GetAutomationRunResponses>> =>
+          core.call(sdk.getAutomationRun, { path: { id, runId } }, options),
+        /** Cancel an automation run. `POST /v1/automations/{id}/runs/{runId}/cancel` */
+        cancel: (id: string, runId: string, options?: RequestOptions): Promise<Result<T.CancelAutomationRunResponses>> =>
+          core.call(sdk.cancelAutomationRun, { path: { id, runId } }, options),
+      },
+    },
     suppressions: {
       /** Suppress addresses in bulk. `POST /v1/suppressions/batch/add` */
       addBatch: (body: T.AddSuppressionsBatchData["body"], options?: RequestOptions): Promise<Result<T.AddSuppressionsBatchResponses>> =>
@@ -459,7 +534,7 @@ export function createResources(core: Core) {
       /** Get domain details. `GET /v1/domains/{id}` */
       get: (id: string, options?: RequestOptions): Promise<Result<T.GetDomainResponses>> =>
         core.call(sdk.getDomain, { path: { id } }, options),
-      /** Turn inbound receiving on or off. `PATCH /v1/domains/{id}` */
+      /** Update domain settings. `PATCH /v1/domains/{id}` */
       update: (id: string, body: T.UpdateDomainReceivingData["body"], options?: RequestOptions): Promise<Result<T.UpdateDomainReceivingResponses>> =>
         core.call(sdk.updateDomainReceiving, { path: { id }, body }, options),
       /** Delete a domain. `DELETE /v1/domains/{id}` */

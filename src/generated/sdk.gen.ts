@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AddContactToSegmentData, AddContactToSegmentErrors, AddContactToSegmentResponses, AddDomainData, AddDomainErrors, AddDomainResponses, AddSuppressionsBatchData, AddSuppressionsBatchErrors, AddSuppressionsBatchResponses, ApproveAllPendingSignupsData, ApproveAllPendingSignupsErrors, ApproveAllPendingSignupsResponses, ApprovePendingSignupData, ApprovePendingSignupErrors, ApprovePendingSignupResponses, ArchiveBroadcastData, ArchiveBroadcastErrors, ArchiveBroadcastResponses, CancelBroadcastData, CancelBroadcastErrors, CancelBroadcastResponses, CancelEmailData, CancelEmailErrors, CancelEmailResponses, ClaimDomainData, ClaimDomainErrors, ClaimDomainResponses, CreateActivationCheckoutData, CreateActivationCheckoutErrors, CreateActivationCheckoutResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBillingCheckoutData, CreateBillingCheckoutErrors, CreateBillingCheckoutResponses, CreateBillingPortalSessionData, CreateBillingPortalSessionErrors, CreateBillingPortalSessionResponses, CreateBroadcastData, CreateBroadcastErrors, CreateBroadcastResponses, CreateCliDeviceCodeData, CreateCliDeviceCodeErrors, CreateCliDeviceCodeResponses, CreateContactData, CreateContactErrors, CreateContactPropertyData, CreateContactPropertyErrors, CreateContactPropertyResponses, CreateContactResponses, CreateInboxData, CreateInboxDraftData, CreateInboxDraftErrors, CreateInboxDraftResponses, CreateInboxErrors, CreateInboxLabelData, CreateInboxLabelErrors, CreateInboxLabelResponses, CreateInboxResponses, CreateInboxThreadNoteData, CreateInboxThreadNoteErrors, CreateInboxThreadNoteResponses, CreateLinkDomainData, CreateLinkDomainErrors, CreateLinkDomainResponses, CreateSegmentData, CreateSegmentErrors, CreateSegmentResponses, CreateSignupFormData, CreateSignupFormErrors, CreateSignupFormResponses, CreateSuppressionData, CreateSuppressionErrors, CreateSuppressionResponses, CreateTeamInviteData, CreateTeamInviteErrors, CreateTeamInviteResponses, CreateTemplateData, CreateTemplateErrors, CreateTemplateResponses, CreateTopicData, CreateTopicErrors, CreateTopicResponses, CreateWebhookData, CreateWebhookErrors, CreateWebhookResponses, DeleteBroadcastData, DeleteBroadcastErrors, DeleteBroadcastResponses, DeleteContactData, DeleteContactErrors, DeleteContactPropertyData, DeleteContactPropertyErrors, DeleteContactPropertyResponses, DeleteContactResponses, DeleteContactsData, DeleteContactsErrors, DeleteContactsResponses, DeleteDomainData, DeleteDomainErrors, DeleteDomainResponses, DeleteInboxData, DeleteInboxDraftData, DeleteInboxDraftErrors, DeleteInboxDraftResponses, DeleteInboxErrors, DeleteInboxLabelData, DeleteInboxLabelErrors, DeleteInboxLabelResponses, DeleteInboxResponses, DeleteInboxThreadData, DeleteInboxThreadErrors, DeleteInboxThreadNoteData, DeleteInboxThreadNoteErrors, DeleteInboxThreadNoteResponses, DeleteInboxThreadResponses, DeleteLinkDomainData, DeleteLinkDomainErrors, DeleteLinkDomainResponses, DeleteReceivedEmailData, DeleteReceivedEmailErrors, DeleteReceivedEmailResponses, DeleteSegmentData, DeleteSegmentErrors, DeleteSegmentResponses, DeleteSignupFormData, DeleteSignupFormErrors, DeleteSignupFormResponses, DeleteSuppressionData, DeleteSuppressionErrors, DeleteSuppressionResponses, DeleteTemplateData, DeleteTemplateErrors, DeleteTemplateResponses, DeleteTopicData, DeleteTopicErrors, DeleteTopicResponses, DeleteWebhookData, DeleteWebhookErrors, DeleteWebhookResponses, DuplicateBroadcastData, DuplicateBroadcastErrors, DuplicateBroadcastResponses, DuplicateTemplateData, DuplicateTemplateErrors, DuplicateTemplateResponses, ExchangeCliDeviceCodeData, ExchangeCliDeviceCodeErrors, ExchangeCliDeviceCodeResponses, ExportContactsData, ExportContactsErrors, ExportContactsResponses, ForwardInboxThreadEmailData, ForwardInboxThreadEmailErrors, ForwardInboxThreadEmailResponses, GetAccountActivationData, GetAccountActivationErrors, GetAccountActivationResponses, GetAnalyticsData, GetAnalyticsErrors, GetAnalyticsResponses, GetBillingData, GetBillingErrors, GetBillingResponses, GetBroadcastAudienceData, GetBroadcastAudienceErrors, GetBroadcastAudienceResponses, GetBroadcastData, GetBroadcastErrors, GetBroadcastResponses, GetCapabilitiesData, GetCapabilitiesErrors, GetCapabilitiesResponses, GetContactData, GetContactErrors, GetContactPropertyData, GetContactPropertyErrors, GetContactPropertyResponses, GetContactResponses, GetDomainClaimRecordData, GetDomainClaimRecordErrors, GetDomainClaimRecordResponses, GetDomainData, GetDomainErrors, GetDomainResponses, GetEmailData, GetEmailErrors, GetEmailMetricsData, GetEmailMetricsErrors, GetEmailMetricsResponses, GetEmailResponses, GetInboxData, GetInboxDraftAttachmentData, GetInboxDraftAttachmentErrors, GetInboxDraftAttachmentResponses, GetInboxDraftData, GetInboxDraftErrors, GetInboxDraftResponses, GetInboxErrors, GetInboxLabelData, GetInboxLabelErrors, GetInboxLabelResponses, GetInboxResponses, GetInboxThreadData, GetInboxThreadEmailData, GetInboxThreadEmailErrors, GetInboxThreadEmailResponses, GetInboxThreadErrors, GetInboxThreadResponses, GetLinkDomainData, GetLinkDomainDomainConnectData, GetLinkDomainDomainConnectErrors, GetLinkDomainDomainConnectResponses, GetLinkDomainErrors, GetLinkDomainResponses, GetReceivedEmailAttachmentData, GetReceivedEmailAttachmentErrors, GetReceivedEmailAttachmentResponses, GetReceivedEmailData, GetReceivedEmailErrors, GetReceivedEmailResponses, GetSegmentData, GetSegmentErrors, GetSegmentResponses, GetSignupFormData, GetSignupFormErrors, GetSignupFormResponses, GetSuppressionData, GetSuppressionErrors, GetSuppressionResponses, GetTeamInviteData, GetTeamInviteErrors, GetTeamInviteResponses, GetTemplateData, GetTemplateErrors, GetTemplateResponses, GetTopicData, GetTopicErrors, GetTopicResponses, GetUsageData, GetUsageErrors, GetUsageResponses, GetWebhookData, GetWebhookDeliveryData, GetWebhookDeliveryErrors, GetWebhookDeliveryResponses, GetWebhookErrors, GetWebhookEventData, GetWebhookEventErrors, GetWebhookEventResponses, GetWebhookResponses, ListApiKeysData, ListApiKeysErrors, ListApiKeysResponses, ListBillingInvoicesData, ListBillingInvoicesErrors, ListBillingInvoicesResponses, ListBroadcastClickedLinksData, ListBroadcastClickedLinksErrors, ListBroadcastClickedLinksResponses, ListBroadcastRecipientsData, ListBroadcastRecipientsErrors, ListBroadcastRecipientsResponses, ListBroadcastsData, ListBroadcastsErrors, ListBroadcastsResponses, ListClickedLinksData, ListClickedLinksErrors, ListClickedLinksResponses, ListContactPropertiesData, ListContactPropertiesResponses, ListContactsData, ListContactSegmentsData, ListContactSegmentsErrors, ListContactSegmentsResponses, ListContactsErrors, ListContactsResponses, ListContactTopicsData, ListContactTopicsErrors, ListContactTopicsResponses, ListDomainsData, ListDomainsErrors, ListDomainsResponses, ListEmailsData, ListEmailsErrors, ListEmailsResponses, ListInboxDraftsData, ListInboxDraftsErrors, ListInboxDraftsResponses, ListInboxesData, ListInboxesErrors, ListInboxesResponses, ListInboxLabelsData, ListInboxLabelsErrors, ListInboxLabelsResponses, ListInboxThreadEmailsData, ListInboxThreadEmailsErrors, ListInboxThreadEmailsResponses, ListInboxThreadNotesData, ListInboxThreadNotesErrors, ListInboxThreadNotesResponses, ListInboxThreadsData, ListInboxThreadsErrors, ListInboxThreadsResponses, ListLinkDomainsData, ListLinkDomainsErrors, ListLinkDomainsResponses, ListLogsData, ListLogsErrors, ListLogsResponses, ListPendingSignupsData, ListPendingSignupsErrors, ListPendingSignupsResponses, ListReceivedEmailAttachmentsData, ListReceivedEmailAttachmentsErrors, ListReceivedEmailAttachmentsResponses, ListReceivedEmailsData, ListReceivedEmailsErrors, ListReceivedEmailsResponses, ListSegmentContactsData, ListSegmentContactsErrors, ListSegmentContactsResponses, ListSegmentsData, ListSegmentsErrors, ListSegmentsResponses, ListSignupFormsData, ListSignupFormsErrors, ListSignupFormsResponses, ListSuppressionsData, ListSuppressionsErrors, ListSuppressionsResponses, ListTeamInvitesData, ListTeamInvitesErrors, ListTeamInvitesResponses, ListTeamMembersData, ListTeamMembersErrors, ListTeamMembersResponses, ListTemplatesData, ListTemplatesErrors, ListTemplatesResponses, ListTopicsData, ListTopicsErrors, ListTopicsResponses, ListWebhookDeliveriesData, ListWebhookDeliveriesErrors, ListWebhookDeliveriesResponses, ListWebhookEventAttemptsData, ListWebhookEventAttemptsErrors, ListWebhookEventAttemptsResponses, ListWebhookEventsData, ListWebhookEventsErrors, ListWebhookEventsResponses, ListWebhooksData, ListWebhooksErrors, ListWebhooksResponses, MarkReceivedEmailsData, MarkReceivedEmailsErrors, MarkReceivedEmailsResponses, PatchWebhookData, PatchWebhookErrors, PatchWebhookResponses, PreviewFormWelcomeEmailData, PreviewFormWelcomeEmailErrors, PreviewFormWelcomeEmailResponses, PublishTemplateData, PublishTemplateErrors, PublishTemplateResponses, RedeemActivationInviteData, RedeemActivationInviteErrors, RedeemActivationInviteResponses, RefreshLinkDomainData, RefreshLinkDomainErrors, RefreshLinkDomainResponses, RemoveContactFromSegmentData, RemoveContactFromSegmentErrors, RemoveContactFromSegmentResponses, RemovePendingSignupData, RemovePendingSignupErrors, RemovePendingSignupResponses, RemoveSuppressionsBatchData, RemoveSuppressionsBatchErrors, RemoveSuppressionsBatchResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, ReplayWebhookEventData, ReplayWebhookEventErrors, ReplayWebhookEventResponses, ReplyToInboxThreadEmailData, ReplyToInboxThreadEmailErrors, ReplyToInboxThreadEmailResponses, ReplyToReceivedEmailData, ReplyToReceivedEmailErrors, ReplyToReceivedEmailResponses, RequestFreeTrialData, RequestFreeTrialErrors, RequestFreeTrialResponses, RetryWebhookDeliveryData, RetryWebhookDeliveryErrors, RetryWebhookDeliveryResponses, RevokeApiKeyData, RevokeApiKeyErrors, RevokeApiKeyResponses, RevokeTeamInviteData, RevokeTeamInviteErrors, RevokeTeamInviteResponses, RotateWebhookSigningSecretData, RotateWebhookSigningSecretErrors, RotateWebhookSigningSecretResponses, SendBroadcastData, SendBroadcastErrors, SendBroadcastResponses, SendBroadcastTestData, SendBroadcastTestErrors, SendBroadcastTestResponses, SendEmailBatchData, SendEmailBatchErrors, SendEmailBatchResponses, SendEmailData, SendEmailErrors, SendEmailResponses, SendInboxDraftData, SendInboxDraftErrors, SendInboxDraftResponses, ShareEmailData, ShareEmailErrors, ShareEmailResponses, StartCliSignupData, StartCliSignupErrors, StartCliSignupResponses, StartCloudflareDomainConnectData, StartCloudflareDomainConnectErrors, StartCloudflareDomainConnectResponses, StartCloudflareInboundDomainConnectData, StartCloudflareInboundDomainConnectErrors, StartCloudflareInboundDomainConnectResponses, StartLinkDomainDomainConnectData, StartLinkDomainDomainConnectErrors, StartLinkDomainDomainConnectResponses, TestWebhookData, TestWebhookErrors, TestWebhookResponses, UnarchiveBroadcastData, UnarchiveBroadcastErrors, UnarchiveBroadcastResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateBroadcastData, UpdateBroadcastErrors, UpdateBroadcastResponses, UpdateContactData, UpdateContactErrors, UpdateContactPropertyData, UpdateContactPropertyErrors, UpdateContactPropertyResponses, UpdateContactResponses, UpdateContactTopicsData, UpdateContactTopicsErrors, UpdateContactTopicsResponses, UpdateDomainReceivingData, UpdateDomainReceivingErrors, UpdateDomainReceivingResponses, UpdateEmailData, UpdateEmailErrors, UpdateEmailResponses, UpdateInboxData, UpdateInboxDraftData, UpdateInboxDraftErrors, UpdateInboxDraftResponses, UpdateInboxErrors, UpdateInboxLabelData, UpdateInboxLabelErrors, UpdateInboxLabelResponses, UpdateInboxResponses, UpdateInboxThreadData, UpdateInboxThreadErrors, UpdateInboxThreadResponses, UpdateReceivedEmailData, UpdateReceivedEmailErrors, UpdateReceivedEmailResponses, UpdateSegmentData, UpdateSegmentErrors, UpdateSegmentResponses, UpdateSignupFormData, UpdateSignupFormErrors, UpdateSignupFormResponses, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTemplateData, UpdateTemplateErrors, UpdateTemplateResponses, UpdateTopicData, UpdateTopicErrors, UpdateTopicResponses, UpdateWebhookData, UpdateWebhookErrors, UpdateWebhookResponses, VerifyCliSignupData, VerifyCliSignupErrors, VerifyCliSignupResponses, VerifyDomainData, VerifyDomainErrors, VerifyDomainResponses } from './types.gen.js';
+import type { ActivateAutomationData, ActivateAutomationErrors, ActivateAutomationResponses, AddContactToSegmentData, AddContactToSegmentErrors, AddContactToSegmentResponses, AddDomainData, AddDomainErrors, AddDomainResponses, AddSuppressionsBatchData, AddSuppressionsBatchErrors, AddSuppressionsBatchResponses, ApproveAllPendingSignupsData, ApproveAllPendingSignupsErrors, ApproveAllPendingSignupsResponses, ApprovePendingSignupData, ApprovePendingSignupErrors, ApprovePendingSignupResponses, ArchiveAutomationData, ArchiveAutomationErrors, ArchiveAutomationResponses, ArchiveBroadcastData, ArchiveBroadcastErrors, ArchiveBroadcastResponses, CancelAutomationRunData, CancelAutomationRunErrors, CancelAutomationRunResponses, CancelBroadcastData, CancelBroadcastErrors, CancelBroadcastResponses, CancelEmailData, CancelEmailErrors, CancelEmailResponses, ClaimDomainData, ClaimDomainErrors, ClaimDomainResponses, CreateActivationCheckoutData, CreateActivationCheckoutErrors, CreateActivationCheckoutResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateAutomationData, CreateAutomationErrors, CreateAutomationResponses, CreateBillingCheckoutData, CreateBillingCheckoutErrors, CreateBillingCheckoutResponses, CreateBillingPortalSessionData, CreateBillingPortalSessionErrors, CreateBillingPortalSessionResponses, CreateBroadcastData, CreateBroadcastErrors, CreateBroadcastResponses, CreateCliDeviceCodeData, CreateCliDeviceCodeErrors, CreateCliDeviceCodeResponses, CreateContactData, CreateContactErrors, CreateContactPropertyData, CreateContactPropertyErrors, CreateContactPropertyResponses, CreateContactResponses, CreateEventData, CreateEventErrors, CreateEventResponses, CreateInboxData, CreateInboxDraftData, CreateInboxDraftErrors, CreateInboxDraftResponses, CreateInboxErrors, CreateInboxLabelData, CreateInboxLabelErrors, CreateInboxLabelResponses, CreateInboxResponses, CreateInboxThreadNoteData, CreateInboxThreadNoteErrors, CreateInboxThreadNoteResponses, CreateLinkDomainData, CreateLinkDomainErrors, CreateLinkDomainResponses, CreateSegmentData, CreateSegmentErrors, CreateSegmentResponses, CreateSignupFormData, CreateSignupFormErrors, CreateSignupFormResponses, CreateSuppressionData, CreateSuppressionErrors, CreateSuppressionResponses, CreateTeamInviteData, CreateTeamInviteErrors, CreateTeamInviteResponses, CreateTemplateData, CreateTemplateErrors, CreateTemplateResponses, CreateTopicData, CreateTopicErrors, CreateTopicResponses, CreateWebhookData, CreateWebhookErrors, CreateWebhookResponses, DeleteAutomationData, DeleteAutomationErrors, DeleteAutomationResponses, DeleteBroadcastData, DeleteBroadcastErrors, DeleteBroadcastResponses, DeleteContactData, DeleteContactErrors, DeleteContactPropertyData, DeleteContactPropertyErrors, DeleteContactPropertyResponses, DeleteContactResponses, DeleteContactsData, DeleteContactsErrors, DeleteContactsResponses, DeleteDomainData, DeleteDomainErrors, DeleteDomainResponses, DeleteInboxData, DeleteInboxDraftData, DeleteInboxDraftErrors, DeleteInboxDraftResponses, DeleteInboxErrors, DeleteInboxLabelData, DeleteInboxLabelErrors, DeleteInboxLabelResponses, DeleteInboxResponses, DeleteInboxThreadData, DeleteInboxThreadErrors, DeleteInboxThreadNoteData, DeleteInboxThreadNoteErrors, DeleteInboxThreadNoteResponses, DeleteInboxThreadResponses, DeleteLinkDomainData, DeleteLinkDomainErrors, DeleteLinkDomainResponses, DeleteReceivedEmailData, DeleteReceivedEmailErrors, DeleteReceivedEmailResponses, DeleteSegmentData, DeleteSegmentErrors, DeleteSegmentResponses, DeleteSignupFormData, DeleteSignupFormErrors, DeleteSignupFormResponses, DeleteSuppressionData, DeleteSuppressionErrors, DeleteSuppressionResponses, DeleteTemplateData, DeleteTemplateErrors, DeleteTemplateResponses, DeleteTopicData, DeleteTopicErrors, DeleteTopicResponses, DeleteWebhookData, DeleteWebhookErrors, DeleteWebhookResponses, DuplicateBroadcastData, DuplicateBroadcastErrors, DuplicateBroadcastResponses, DuplicateTemplateData, DuplicateTemplateErrors, DuplicateTemplateResponses, ExchangeCliDeviceCodeData, ExchangeCliDeviceCodeErrors, ExchangeCliDeviceCodeResponses, ExportContactsData, ExportContactsErrors, ExportContactsResponses, ForwardInboxThreadEmailData, ForwardInboxThreadEmailErrors, ForwardInboxThreadEmailResponses, GetAccountActivationData, GetAccountActivationErrors, GetAccountActivationResponses, GetAnalyticsData, GetAnalyticsErrors, GetAnalyticsResponses, GetAutomationData, GetAutomationErrors, GetAutomationMetricsData, GetAutomationMetricsErrors, GetAutomationMetricsResponses, GetAutomationResponses, GetAutomationRunData, GetAutomationRunErrors, GetAutomationRunResponses, GetBillingData, GetBillingErrors, GetBillingResponses, GetBroadcastAudienceData, GetBroadcastAudienceErrors, GetBroadcastAudienceResponses, GetBroadcastData, GetBroadcastErrors, GetBroadcastResponses, GetCapabilitiesData, GetCapabilitiesErrors, GetCapabilitiesResponses, GetContactData, GetContactErrors, GetContactPropertyData, GetContactPropertyErrors, GetContactPropertyResponses, GetContactResponses, GetDomainClaimRecordData, GetDomainClaimRecordErrors, GetDomainClaimRecordResponses, GetDomainData, GetDomainErrors, GetDomainResponses, GetEmailData, GetEmailErrors, GetEmailMetricsData, GetEmailMetricsErrors, GetEmailMetricsResponses, GetEmailResponses, GetInboxData, GetInboxDraftAttachmentData, GetInboxDraftAttachmentErrors, GetInboxDraftAttachmentResponses, GetInboxDraftData, GetInboxDraftErrors, GetInboxDraftResponses, GetInboxErrors, GetInboxLabelData, GetInboxLabelErrors, GetInboxLabelResponses, GetInboxResponses, GetInboxThreadData, GetInboxThreadEmailData, GetInboxThreadEmailErrors, GetInboxThreadEmailResponses, GetInboxThreadErrors, GetInboxThreadResponses, GetLinkDomainData, GetLinkDomainDomainConnectData, GetLinkDomainDomainConnectErrors, GetLinkDomainDomainConnectResponses, GetLinkDomainErrors, GetLinkDomainResponses, GetReceivedEmailAttachmentData, GetReceivedEmailAttachmentErrors, GetReceivedEmailAttachmentResponses, GetReceivedEmailData, GetReceivedEmailErrors, GetReceivedEmailResponses, GetSegmentData, GetSegmentErrors, GetSegmentResponses, GetSignupFormData, GetSignupFormErrors, GetSignupFormResponses, GetSuppressionData, GetSuppressionErrors, GetSuppressionResponses, GetTeamInviteData, GetTeamInviteErrors, GetTeamInviteResponses, GetTemplateData, GetTemplateErrors, GetTemplateResponses, GetTopicData, GetTopicErrors, GetTopicResponses, GetUsageData, GetUsageErrors, GetUsageResponses, GetWebhookData, GetWebhookDeliveryData, GetWebhookDeliveryErrors, GetWebhookDeliveryResponses, GetWebhookErrors, GetWebhookEventData, GetWebhookEventErrors, GetWebhookEventResponses, GetWebhookResponses, ListApiKeysData, ListApiKeysErrors, ListApiKeysResponses, ListAutomationRunsData, ListAutomationRunsErrors, ListAutomationRunsResponses, ListAutomationsData, ListAutomationsErrors, ListAutomationsResponses, ListBillingInvoicesData, ListBillingInvoicesErrors, ListBillingInvoicesResponses, ListBroadcastClickedLinksData, ListBroadcastClickedLinksErrors, ListBroadcastClickedLinksResponses, ListBroadcastRecipientsData, ListBroadcastRecipientsErrors, ListBroadcastRecipientsResponses, ListBroadcastsData, ListBroadcastsErrors, ListBroadcastsResponses, ListClickedLinksData, ListClickedLinksErrors, ListClickedLinksResponses, ListContactPropertiesData, ListContactPropertiesResponses, ListContactsData, ListContactSegmentsData, ListContactSegmentsErrors, ListContactSegmentsResponses, ListContactsErrors, ListContactsResponses, ListContactTopicsData, ListContactTopicsErrors, ListContactTopicsResponses, ListDomainsData, ListDomainsErrors, ListDomainsResponses, ListEmailsData, ListEmailsErrors, ListEmailsResponses, ListEventsData, ListEventsErrors, ListEventsResponses, ListInboxDraftsData, ListInboxDraftsErrors, ListInboxDraftsResponses, ListInboxesData, ListInboxesErrors, ListInboxesResponses, ListInboxLabelsData, ListInboxLabelsErrors, ListInboxLabelsResponses, ListInboxThreadEmailsData, ListInboxThreadEmailsErrors, ListInboxThreadEmailsResponses, ListInboxThreadNotesData, ListInboxThreadNotesErrors, ListInboxThreadNotesResponses, ListInboxThreadsData, ListInboxThreadsErrors, ListInboxThreadsResponses, ListLinkDomainsData, ListLinkDomainsErrors, ListLinkDomainsResponses, ListLogsData, ListLogsErrors, ListLogsResponses, ListPendingSignupsData, ListPendingSignupsErrors, ListPendingSignupsResponses, ListReceivedEmailAttachmentsData, ListReceivedEmailAttachmentsErrors, ListReceivedEmailAttachmentsResponses, ListReceivedEmailsData, ListReceivedEmailsErrors, ListReceivedEmailsResponses, ListSegmentContactsData, ListSegmentContactsErrors, ListSegmentContactsResponses, ListSegmentsData, ListSegmentsErrors, ListSegmentsResponses, ListSignupFormsData, ListSignupFormsErrors, ListSignupFormsResponses, ListSuppressionsData, ListSuppressionsErrors, ListSuppressionsResponses, ListTeamInvitesData, ListTeamInvitesErrors, ListTeamInvitesResponses, ListTeamMembersData, ListTeamMembersErrors, ListTeamMembersResponses, ListTemplatesData, ListTemplatesErrors, ListTemplatesResponses, ListTopicsData, ListTopicsErrors, ListTopicsResponses, ListWebhookDeliveriesData, ListWebhookDeliveriesErrors, ListWebhookDeliveriesResponses, ListWebhookEventAttemptsData, ListWebhookEventAttemptsErrors, ListWebhookEventAttemptsResponses, ListWebhookEventsData, ListWebhookEventsErrors, ListWebhookEventsResponses, ListWebhooksData, ListWebhooksErrors, ListWebhooksResponses, MarkReceivedEmailsData, MarkReceivedEmailsErrors, MarkReceivedEmailsResponses, PatchWebhookData, PatchWebhookErrors, PatchWebhookResponses, PauseAutomationData, PauseAutomationErrors, PauseAutomationResponses, PreviewFormWelcomeEmailData, PreviewFormWelcomeEmailErrors, PreviewFormWelcomeEmailResponses, PublishAutomationData, PublishAutomationErrors, PublishAutomationResponses, PublishTemplateData, PublishTemplateErrors, PublishTemplateResponses, RedeemActivationInviteData, RedeemActivationInviteErrors, RedeemActivationInviteResponses, RefreshLinkDomainData, RefreshLinkDomainErrors, RefreshLinkDomainResponses, RemoveContactFromSegmentData, RemoveContactFromSegmentErrors, RemoveContactFromSegmentResponses, RemovePendingSignupData, RemovePendingSignupErrors, RemovePendingSignupResponses, RemoveSuppressionsBatchData, RemoveSuppressionsBatchErrors, RemoveSuppressionsBatchResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, ReplayWebhookEventData, ReplayWebhookEventErrors, ReplayWebhookEventResponses, ReplyToInboxThreadEmailData, ReplyToInboxThreadEmailErrors, ReplyToInboxThreadEmailResponses, ReplyToReceivedEmailData, ReplyToReceivedEmailErrors, ReplyToReceivedEmailResponses, RequestFreeTrialData, RequestFreeTrialErrors, RequestFreeTrialResponses, ResumeAutomationData, ResumeAutomationErrors, ResumeAutomationResponses, RetryWebhookDeliveryData, RetryWebhookDeliveryErrors, RetryWebhookDeliveryResponses, RevokeApiKeyData, RevokeApiKeyErrors, RevokeApiKeyResponses, RevokeTeamInviteData, RevokeTeamInviteErrors, RevokeTeamInviteResponses, RotateWebhookSigningSecretData, RotateWebhookSigningSecretErrors, RotateWebhookSigningSecretResponses, SendBroadcastData, SendBroadcastErrors, SendBroadcastResponses, SendBroadcastTestData, SendBroadcastTestErrors, SendBroadcastTestResponses, SendEmailBatchData, SendEmailBatchErrors, SendEmailBatchResponses, SendEmailData, SendEmailErrors, SendEmailResponses, SendEventData, SendEventErrors, SendEventResponses, SendInboxDraftData, SendInboxDraftErrors, SendInboxDraftResponses, ShareEmailData, ShareEmailErrors, ShareEmailResponses, StartAutomationRunData, StartAutomationRunErrors, StartAutomationRunResponses, StartCliSignupData, StartCliSignupErrors, StartCliSignupResponses, StartCloudflareDomainConnectData, StartCloudflareDomainConnectErrors, StartCloudflareDomainConnectResponses, StartCloudflareInboundDomainConnectData, StartCloudflareInboundDomainConnectErrors, StartCloudflareInboundDomainConnectResponses, StartLinkDomainDomainConnectData, StartLinkDomainDomainConnectErrors, StartLinkDomainDomainConnectResponses, TestWebhookData, TestWebhookErrors, TestWebhookResponses, UnarchiveBroadcastData, UnarchiveBroadcastErrors, UnarchiveBroadcastResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateAutomationData, UpdateAutomationErrors, UpdateAutomationResponses, UpdateBroadcastData, UpdateBroadcastErrors, UpdateBroadcastResponses, UpdateContactData, UpdateContactErrors, UpdateContactPropertyData, UpdateContactPropertyErrors, UpdateContactPropertyResponses, UpdateContactResponses, UpdateContactTopicsData, UpdateContactTopicsErrors, UpdateContactTopicsResponses, UpdateDomainReceivingData, UpdateDomainReceivingErrors, UpdateDomainReceivingResponses, UpdateEmailData, UpdateEmailErrors, UpdateEmailResponses, UpdateInboxData, UpdateInboxDraftData, UpdateInboxDraftErrors, UpdateInboxDraftResponses, UpdateInboxErrors, UpdateInboxLabelData, UpdateInboxLabelErrors, UpdateInboxLabelResponses, UpdateInboxResponses, UpdateInboxThreadData, UpdateInboxThreadErrors, UpdateInboxThreadResponses, UpdateReceivedEmailData, UpdateReceivedEmailErrors, UpdateReceivedEmailResponses, UpdateSegmentData, UpdateSegmentErrors, UpdateSegmentResponses, UpdateSignupFormData, UpdateSignupFormErrors, UpdateSignupFormResponses, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTemplateData, UpdateTemplateErrors, UpdateTemplateResponses, UpdateTopicData, UpdateTopicErrors, UpdateTopicResponses, UpdateWebhookData, UpdateWebhookErrors, UpdateWebhookResponses, ValidateEmailBatchData, ValidateEmailBatchErrors, ValidateEmailBatchResponses, ValidateEmailData, ValidateEmailErrors, ValidateEmailResponses, VerifyCliSignupData, VerifyCliSignupErrors, VerifyCliSignupResponses, VerifyDomainData, VerifyDomainErrors, VerifyDomainResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -145,6 +145,36 @@ export const listClickedLinks = <ThrowOnError extends boolean = false>(options?:
 });
 
 /**
+ * Validate an email address
+ *
+ * Check whether an address can receive mail before you send to it or store it. Our free checks run first (syntax, a list of disposable domains, and whether the domain can take mail); when they answer, nothing is charged (source local). An address this team itself had a paid check of in the last 30 days comes from the cache, also free (source cache); another team's checks never count. Every other address is a paid check of 15 email credits from the team's prepaid credits (source ses), never from the monthly email allowance; without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (every source counts, a lower number in the team's first 14 days); past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. When SES cannot answer a single check the answer is 503 with Retry-After, and nothing is charged. Available to teams with email validation enabled; other teams get 404. Requires the email:send scope.
+ */
+export const validateEmail = <ThrowOnError extends boolean = false>(options: Options<ValidateEmailData, ThrowOnError>): RequestResult<ValidateEmailResponses, ValidateEmailErrors, ThrowOnError> => (options.client ?? client).post<ValidateEmailResponses, ValidateEmailErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/emails/validate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Validate up to 100 addresses
+ *
+ * Check up to 100 addresses in one request; the same address twice is checked once. Our free checks run first (syntax, a list of disposable domains, and whether the domain can take mail); when they answer, nothing is charged (source local). An address this team itself had a paid check of in the last 30 days comes from the cache, also free (source cache); another team's checks never count. Every other address is a paid check of 15 email credits from the team's prepaid credits (source ses), never from the monthly email allowance; without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (every source counts, a lower number in the team's first 14 days); past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. The credits for every paid check in the batch are taken together, so a batch the credits do not cover is refused whole. An address SES cannot answer comes back unknown with credits_used 0. Available to teams with email validation enabled; other teams get 404. Requires the email:send scope.
+ */
+export const validateEmailBatch = <ThrowOnError extends boolean = false>(options: Options<ValidateEmailBatchData, ThrowOnError>): RequestResult<ValidateEmailBatchResponses, ValidateEmailBatchErrors, ThrowOnError> => (options.client ?? client).post<ValidateEmailBatchResponses, ValidateEmailBatchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/emails/validate/batch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List received emails
  *
  * Received emails for the team, newest first, with keyset pagination (after walks older, before walks newer, exclusive). List items carry metadata only; fetch one email for the body. Requires the inbound:read scope.
@@ -173,7 +203,7 @@ export const markReceivedEmails = <ThrowOnError extends boolean = false>(options
 /**
  * Delete a received email
  *
- * Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope.
+ * Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope and an owner or admin.
  */
 export const deleteReceivedEmail = <ThrowOnError extends boolean = false>(options: Options<DeleteReceivedEmailData, ThrowOnError>): RequestResult<DeleteReceivedEmailResponses, DeleteReceivedEmailErrors, ThrowOnError> => (options.client ?? client).delete<DeleteReceivedEmailResponses, DeleteReceivedEmailErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -677,7 +707,7 @@ export const deleteContacts = <ThrowOnError extends boolean = false>(options: Op
 /**
  * List contacts
  *
- * Return contacts for the current account. Optional query parameters q, status, and limit support filtering.
+ * Return contacts for the current team. Optional query parameters q, status, and limit support filtering.
  */
 export const listContacts = <ThrowOnError extends boolean = false>(options?: Options<ListContactsData, ThrowOnError>): RequestResult<ListContactsResponses, ListContactsErrors, ThrowOnError> => (options?.client ?? client).get<ListContactsResponses, ListContactsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -688,7 +718,7 @@ export const listContacts = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Create a contact
  *
- * Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.
+ * Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. New contacts count against the contact limit of the team's own plan; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.
  */
 export const createContact = <ThrowOnError extends boolean = false>(options: Options<CreateContactData, ThrowOnError>): RequestResult<CreateContactResponses, CreateContactErrors, ThrowOnError> => (options.client ?? client).post<CreateContactResponses, CreateContactErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -703,7 +733,7 @@ export const createContact = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Export contacts
  *
- * Export up to 10,000 contacts for the current account as CSV or JSON. Optional status and disposable filtering match the list endpoint.
+ * Export up to 10,000 contacts for the current team as CSV or JSON. Optional status and disposable filtering match the list endpoint.
  */
 export const exportContacts = <ThrowOnError extends boolean = false>(options?: Options<ExportContactsData, ThrowOnError>): RequestResult<ExportContactsResponses, ExportContactsErrors, ThrowOnError> => (options?.client ?? client).get<ExportContactsResponses, ExportContactsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -714,7 +744,7 @@ export const exportContacts = <ThrowOnError extends boolean = false>(options?: O
 /**
  * List segments
  *
- * Return manual contact segments for the current account.
+ * Return manual contact segments for the current team.
  */
 export const listSegments = <ThrowOnError extends boolean = false>(options?: Options<ListSegmentsData, ThrowOnError>): RequestResult<ListSegmentsResponses, ListSegmentsErrors, ThrowOnError> => (options?.client ?? client).get<ListSegmentsResponses, ListSegmentsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -836,7 +866,7 @@ export const getCapabilities = <ThrowOnError extends boolean = false>(options?: 
 /**
  * Usage against the plan
  *
- * Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and broadcast cap follow the team owner's plan and the domain limit the team's plan. Requires no scope.
+ * Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. Every limit is the team's own: its plan, its monthly emails and its credits. Contacts and segments are counted per team. Requires no scope.
  */
 export const getUsage = <ThrowOnError extends boolean = false>(options?: Options<GetUsageData, ThrowOnError>): RequestResult<GetUsageResponses, GetUsageErrors, ThrowOnError> => (options?.client ?? client).get<GetUsageResponses, GetUsageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -914,7 +944,7 @@ export const listTeamMembers = <ThrowOnError extends boolean = false>(options?: 
 /**
  * Remove a member
  *
- * Removes the person from the team and revokes their API keys for it. Team resources stay. You cannot remove yourself this way, and the last owner cannot be removed. The owner who pays for the team cannot be removed until they transfer ownership (409). Owner or admin only; requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.
+ * Removes the person from the team and revokes their API keys for it. Team resources stay. You cannot remove yourself this way, and the last owner cannot be removed. While the account of the team's first owner is on hold, that owner cannot be removed or given another role (409). Owner or admin only; requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.
  */
 export const removeTeamMember = <ThrowOnError extends boolean = false>(options: Options<RemoveTeamMemberData, ThrowOnError>): RequestResult<RemoveTeamMemberResponses, RemoveTeamMemberErrors, ThrowOnError> => (options.client ?? client).delete<RemoveTeamMemberResponses, RemoveTeamMemberErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -925,7 +955,7 @@ export const removeTeamMember = <ThrowOnError extends boolean = false>(options: 
 /**
  * Change a member's role or billing access
  *
- * Send role, can_manage_billing, or both. Owners and admins can change roles under the same rules as the Members page (an admin cannot touch an owner, a team keeps at least one owner). The owner who pays for a team with several owners keeps the owner role until they transfer ownership: changing it answers 409. Only an owner can change billing access. The member gets an email when their role changes. Requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.
+ * Send role, can_manage_billing, or both. Owners and admins can change roles under the same rules as the Members page (an admin cannot touch an owner, a team keeps at least one owner). Only an owner can change billing access. The member gets an email when their role changes. Requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.
  */
 export const updateTeamMember = <ThrowOnError extends boolean = false>(options: Options<UpdateTeamMemberData, ThrowOnError>): RequestResult<UpdateTeamMemberResponses, UpdateTeamMemberErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTeamMemberResponses, UpdateTeamMemberErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -988,7 +1018,7 @@ export const getTeamInvite = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Get the plan and usage
  *
- * The plan the team runs on, its state in Stripe (billing interval, status, renewal or end date, a scheduled move to a smaller plan, a failed payment), usage this month against the plan's limits, and the price and limits of the next plan up. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:read scope.
+ * The plan the team runs on, its state in Stripe (billing interval, status, renewal or end date, a scheduled move to a smaller plan, a failed payment), usage this month against the plan's limits, and the price and limits of the next plan up. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:read scope.
  */
 export const getBilling = <ThrowOnError extends boolean = false>(options?: Options<GetBillingData, ThrowOnError>): RequestResult<GetBillingResponses, GetBillingErrors, ThrowOnError> => (options?.client ?? client).get<GetBillingResponses, GetBillingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -999,7 +1029,7 @@ export const getBilling = <ThrowOnError extends boolean = false>(options?: Optio
 /**
  * Get a link to start or change a plan
  *
- * Nothing is charged and no plan changes here: the response is a link for a person to open. Without a subscription it is a Stripe Checkout page. With one it is the billing page with the change open in its confirmation dialog, which shows the price before anything is charged. A subscription with an unpaid invoice, one that is set to end, or one with a smaller plan scheduled before an upgrade is refused with the reason. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:manage scope.
+ * Nothing is charged and no plan changes here: the response is a link for a person to open. Without a subscription it is a Stripe Checkout page. With one it is the billing page with the change open in its confirmation dialog, which shows the price before anything is charged. A subscription with an unpaid invoice, one that is set to end, or one with a smaller plan scheduled before an upgrade is refused with the reason. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:manage scope.
  */
 export const createBillingCheckout = <ThrowOnError extends boolean = false>(options: Options<CreateBillingCheckoutData, ThrowOnError>): RequestResult<CreateBillingCheckoutResponses, CreateBillingCheckoutErrors, ThrowOnError> => (options.client ?? client).post<CreateBillingCheckoutResponses, CreateBillingCheckoutErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1014,7 +1044,7 @@ export const createBillingCheckout = <ThrowOnError extends boolean = false>(opti
 /**
  * Get a link to the billing portal
  *
- * A Stripe billing portal link, for cards, invoices, billing details and cancelling. Plan changes are not offered there. With flow set to cancel it opens on the cancel page. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:manage scope.
+ * A Stripe billing portal link, for cards, invoices, billing details and cancelling. Plan changes are not offered there. With flow set to cancel it opens on the cancel page. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:manage scope.
  */
 export const createBillingPortalSession = <ThrowOnError extends boolean = false>(options?: Options<CreateBillingPortalSessionData, ThrowOnError>): RequestResult<CreateBillingPortalSessionResponses, CreateBillingPortalSessionErrors, ThrowOnError> => (options?.client ?? client).post<CreateBillingPortalSessionResponses, CreateBillingPortalSessionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1029,7 +1059,7 @@ export const createBillingPortalSession = <ThrowOnError extends boolean = false>
 /**
  * List invoices
  *
- * Invoices from Stripe, newest first. Page with after or before, set to an invoice id from the list. Only keys created by the team owner can call it, because billing is the owner's, as on the billing page. A team with more than one owner gets a 409 with code multiple_owners. Requires the billing:read scope.
+ * Invoices from Stripe, newest first. Page with after or before, set to an invoice id from the list. Each team has its own plan. Only keys created by an owner of the team, or by a member an owner gave billing access, can call it, as on the billing page; any other key with the right scope gets a 403 with code billing_manager_required. Requires the billing:read scope.
  */
 export const listBillingInvoices = <ThrowOnError extends boolean = false>(options?: Options<ListBillingInvoicesData, ThrowOnError>): RequestResult<ListBillingInvoicesResponses, ListBillingInvoicesErrors, ThrowOnError> => (options?.client ?? client).get<ListBillingInvoicesResponses, ListBillingInvoicesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1160,6 +1190,224 @@ export const updateTopic = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
+ * List events
+ *
+ * The team's events of the last 30 days, newest first, to check that an event arrived. Filter by contact_id, email or event name; page with limit and after (an event id). Available to teams with automations enabled; other teams get 404. Requires the contact:read scope.
+ */
+export const listEvents = <ThrowOnError extends boolean = false>(options?: Options<ListEventsData, ThrowOnError>): RequestResult<ListEventsResponses, ListEventsErrors, ThrowOnError> => (options?.client ?? client).get<ListEventsResponses, ListEventsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/events',
+    ...options
+});
+
+/**
+ * Send an event
+ *
+ *  Record that a contact did something. The event starts automations that listen to it, counts toward their goals and answers "did this happen" in their conditions. Name the contact by email or contact_id; an unknown email is a 404 unless create_contact is true, which adds the contact (it counts toward the contact limit and opts it in to no topic). Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and request return the same event, and a different request with that key is a 409. Each team may send a number of events per UTC day set by its plan; past it the answer is 429 until midnight UTC. Events are kept 30 days. Available to teams with automations enabled; other teams get 404. Requires the contact:write scope.
+ */
+export const createEvent = <ThrowOnError extends boolean = false>(options: Options<CreateEventData, ThrowOnError>): RequestResult<CreateEventResponses, CreateEventErrors, ThrowOnError> => (options.client ?? client).post<CreateEventResponses, CreateEventErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/events',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send an event (Resend path)
+ *
+ * The same as POST /v1/events, at Resend's path. Record that a contact did something. The event starts automations that listen to it, counts toward their goals and answers "did this happen" in their conditions. Name the contact by email or contact_id; an unknown email is a 404 unless create_contact is true, which adds the contact (it counts toward the contact limit and opts it in to no topic). Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and request return the same event, and a different request with that key is a 409. Each team may send a number of events per UTC day set by its plan; past it the answer is 429 until midnight UTC. Events are kept 30 days. Available to teams with automations enabled; other teams get 404. Requires the contact:write scope.
+ */
+export const sendEvent = <ThrowOnError extends boolean = false>(options: Options<SendEventData, ThrowOnError>): RequestResult<SendEventResponses, SendEventErrors, ThrowOnError> => (options.client ?? client).post<SendEventResponses, SendEventErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/events/send',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List automations
+ *
+ * The team's automations, newest first, with their live runs and the last 30 days' entries, completions and goals. Filter by status; page with limit and after. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.
+ */
+export const listAutomations = <ThrowOnError extends boolean = false>(options?: Options<ListAutomationsData, ThrowOnError>): RequestResult<ListAutomationsResponses, ListAutomationsErrors, ThrowOnError> => (options?.client ?? client).get<ListAutomationsResponses, ListAutomationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations',
+    ...options
+});
+
+/**
+ * Create an automation
+ *
+ * Create a draft. Without steps it starts with a manual trigger. The definition is checked for shape and limits (at most 25 steps, a tree, conditions nested 3 deep, waits up to 90 days each and 365 in total); content, senders and references are checked when it is published. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const createAutomation = <ThrowOnError extends boolean = false>(options: Options<CreateAutomationData, ThrowOnError>): RequestResult<CreateAutomationResponses, CreateAutomationErrors, ThrowOnError> => (options.client ?? client).post<CreateAutomationResponses, CreateAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete an automation
+ *
+ * Delete a draft that never ran, or an archived automation, with its runs. Others answer 409: pause and archive them first. Sent emails stay in the log. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const deleteAutomation = <ThrowOnError extends boolean = false>(options: Options<DeleteAutomationData, ThrowOnError>): RequestResult<DeleteAutomationResponses, DeleteAutomationErrors, ThrowOnError> => (options.client ?? client).delete<DeleteAutomationResponses, DeleteAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}',
+    ...options
+});
+
+/**
+ * Get an automation
+ *
+ * The draft (steps, connections, settings), the published version that runs, and the status. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.
+ */
+export const getAutomation = <ThrowOnError extends boolean = false>(options: Options<GetAutomationData, ThrowOnError>): RequestResult<GetAutomationResponses, GetAutomationErrors, ThrowOnError> => (options.client ?? client).get<GetAutomationResponses, GetAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}',
+    ...options
+});
+
+/**
+ * Update an automation
+ *
+ * Change the name, the description or the draft. Send steps and connections together. A live automation runs its published version until the draft is published. Refused for an archived automation. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const updateAutomation = <ThrowOnError extends boolean = false>(options: Options<UpdateAutomationData, ThrowOnError>): RequestResult<UpdateAutomationResponses, UpdateAutomationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAutomationResponses, UpdateAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Publish an automation
+ *
+ * Check the draft in full and save it as a new version: every email needs a subject, a body with {{unsubscribe_url}} and a sender; segments, topics and forms must be the team's; each email is rendered and passes the same content checks as any send. An active automation's new runs use the new version; runs already in progress keep theirs. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const publishAutomation = <ThrowOnError extends boolean = false>(options: Options<PublishAutomationData, ThrowOnError>): RequestResult<PublishAutomationResponses, PublishAutomationErrors, ThrowOnError> => (options.client ?? client).post<PublishAutomationResponses, PublishAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/publish',
+    ...options
+});
+
+/**
+ * Activate an automation
+ *
+ * Start a published automation: from now on it emails real people. The team must be able to send, every sender domain must be verified, and the plan must allow another active automation (402 when it does not). Activating a paused automation resumes it. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const activateAutomation = <ThrowOnError extends boolean = false>(options: Options<ActivateAutomationData, ThrowOnError>): RequestResult<ActivateAutomationResponses, ActivateAutomationErrors, ThrowOnError> => (options.client ?? client).post<ActivateAutomationResponses, ActivateAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/activate',
+    ...options
+});
+
+/**
+ * Pause an automation
+ *
+ * Stop an active automation. Runs stay where they are, and contacts who would enter in the next 24 hours wait for a resume. Pausing a paused automation changes nothing. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const pauseAutomation = <ThrowOnError extends boolean = false>(options: Options<PauseAutomationData, ThrowOnError>): RequestResult<PauseAutomationResponses, PauseAutomationErrors, ThrowOnError> => (options.client ?? client).post<PauseAutomationResponses, PauseAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/pause',
+    ...options
+});
+
+/**
+ * Resume an automation
+ *
+ * Start a paused automation again, with the same checks as activate. Emails a run reaches later than the step's max_late_hours are skipped. A pause for a suspension is lifted by support only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const resumeAutomation = <ThrowOnError extends boolean = false>(options: Options<ResumeAutomationData, ThrowOnError>): RequestResult<ResumeAutomationResponses, ResumeAutomationErrors, ThrowOnError> => (options.client ?? client).post<ResumeAutomationResponses, ResumeAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/resume',
+    ...options
+});
+
+/**
+ * Archive an automation
+ *
+ * End a paused automation for good: every live run exits, and the automation and its numbers become read-only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const archiveAutomation = <ThrowOnError extends boolean = false>(options: Options<ArchiveAutomationData, ThrowOnError>): RequestResult<ArchiveAutomationResponses, ArchiveAutomationErrors, ThrowOnError> => (options.client ?? client).post<ArchiveAutomationResponses, ArchiveAutomationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/archive',
+    ...options
+});
+
+/**
+ * Get automation metrics
+ *
+ * For runs that started in the window: how many entered, are running, completed, exited (by reason), failed and reached the goal, and per step what was sent, skipped, delivered, opened, clicked and bounced, the yes and no of each condition, and how many runs wait there now. Test runs are left out. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.
+ */
+export const getAutomationMetrics = <ThrowOnError extends boolean = false>(options: Options<GetAutomationMetricsData, ThrowOnError>): RequestResult<GetAutomationMetricsResponses, GetAutomationMetricsErrors, ThrowOnError> => (options.client ?? client).get<GetAutomationMetricsResponses, GetAutomationMetricsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/metrics',
+    ...options
+});
+
+/**
+ * List automation runs
+ *
+ * Each contact's run through the automation, newest first. Filter by status (running, completed, exited, failed; comma-separated), contact_id or email; page with limit and after. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.
+ */
+export const listAutomationRuns = <ThrowOnError extends boolean = false>(options: Options<ListAutomationRunsData, ThrowOnError>): RequestResult<ListAutomationRunsResponses, ListAutomationRunsErrors, ThrowOnError> => (options.client ?? client).get<ListAutomationRunsResponses, ListAutomationRunsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/runs',
+    ...options
+});
+
+/**
+ * Start an automation run
+ *
+ * Put one existing contact into an active automation, whatever its trigger. The entry filter, consent, the re-entry rule and the hourly entry cap apply. test: true runs it with every wait cut to one minute, for a team member's own address only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const startAutomationRun = <ThrowOnError extends boolean = false>(options: Options<StartAutomationRunData, ThrowOnError>): RequestResult<StartAutomationRunResponses, StartAutomationRunErrors, ThrowOnError> => (options.client ?? client).post<StartAutomationRunResponses, StartAutomationRunErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/runs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get an automation run
+ *
+ * One run and what each of its steps did. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.
+ */
+export const getAutomationRun = <ThrowOnError extends boolean = false>(options: Options<GetAutomationRunData, ThrowOnError>): RequestResult<GetAutomationRunResponses, GetAutomationRunErrors, ThrowOnError> => (options.client ?? client).get<GetAutomationRunResponses, GetAutomationRunErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/runs/{runId}',
+    ...options
+});
+
+/**
+ * Cancel an automation run
+ *
+ * End a live run; it exits with the reason manual. Cancelling an exited run changes nothing; a completed or failed run answers 422. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.
+ */
+export const cancelAutomationRun = <ThrowOnError extends boolean = false>(options: Options<CancelAutomationRunData, ThrowOnError>): RequestResult<CancelAutomationRunResponses, CancelAutomationRunErrors, ThrowOnError> => (options.client ?? client).post<CancelAutomationRunResponses, CancelAutomationRunErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/automations/{id}/runs/{runId}/cancel',
+    ...options
+});
+
+/**
  * Suppress addresses in bulk
  *
  * Resend-compatible: add 1 to 100 addresses as manual suppressions of every send (scope all). An address already suppressed keeps its record, except that a marketing-only one becomes a manual suppression of every send. Requires the contact:write scope.
@@ -1218,7 +1466,7 @@ export const createSuppression = <ThrowOnError extends boolean = false>(options:
 /**
  * Delete a suppression
  *
- * Remove a suppression. The address becomes eligible for future sends unless it is suppressed again.
+ * Remove a suppression. The address becomes eligible for future sends unless it is suppressed again. Requires the contact:write scope and an owner or admin.
  */
 export const deleteSuppression = <ThrowOnError extends boolean = false>(options: Options<DeleteSuppressionData, ThrowOnError>): RequestResult<DeleteSuppressionResponses, DeleteSuppressionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSuppressionResponses, DeleteSuppressionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1510,7 +1758,7 @@ export const listDomains = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Add a domain
  *
- * Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified.
+ * Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. Limited to 3 per hour per team (429 with Retry-After).
  */
 export const addDomain = <ThrowOnError extends boolean = false>(options: Options<AddDomainData, ThrowOnError>): RequestResult<AddDomainResponses, AddDomainErrors, ThrowOnError> => (options.client ?? client).post<AddDomainResponses, AddDomainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1545,9 +1793,9 @@ export const getDomain = <ThrowOnError extends boolean = false>(options: Options
 });
 
 /**
- * Turn inbound receiving on or off
+ * Update domain settings
  *
- * Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope.
+ * Change one domain setting per request: send receiving_enabled or feedback_forwarding. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.
  */
 export const updateDomainReceiving = <ThrowOnError extends boolean = false>(options: Options<UpdateDomainReceivingData, ThrowOnError>): RequestResult<UpdateDomainReceivingResponses, UpdateDomainReceivingErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDomainReceivingResponses, UpdateDomainReceivingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1718,7 +1966,7 @@ export const listWebhooks = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Create webhook
  *
- * Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur.
+ * Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur. Webhooks need the Starter plan or higher (402 feature_not_in_plan on Free), and a team can have up to 5 (400 after that). Requires the webhook:write scope and an owner or admin.
  */
 export const createWebhook = <ThrowOnError extends boolean = false>(options: Options<CreateWebhookData, ThrowOnError>): RequestResult<CreateWebhookResponses, CreateWebhookErrors, ThrowOnError> => (options.client ?? client).post<CreateWebhookResponses, CreateWebhookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1733,7 +1981,7 @@ export const createWebhook = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Delete webhook
  *
- * Remove a webhook endpoint. Its recorded deliveries are removed with it.
+ * Remove a webhook endpoint. Its recorded deliveries are removed with it. Requires the webhook:write scope and an owner or admin.
  */
 export const deleteWebhook = <ThrowOnError extends boolean = false>(options: Options<DeleteWebhookData, ThrowOnError>): RequestResult<DeleteWebhookResponses, DeleteWebhookErrors, ThrowOnError> => (options.client ?? client).delete<DeleteWebhookResponses, DeleteWebhookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1770,7 +2018,7 @@ export const patchWebhook = <ThrowOnError extends boolean = false>(options: Opti
 /**
  * Update webhook
  *
- * Update the URL, events, or active status of an existing webhook endpoint.
+ * Update the URL, events, or active status of an existing webhook endpoint. Requires the webhook:write scope and an owner or admin.
  */
 export const updateWebhook = <ThrowOnError extends boolean = false>(options: Options<UpdateWebhookData, ThrowOnError>): RequestResult<UpdateWebhookResponses, UpdateWebhookErrors, ThrowOnError> => (options.client ?? client).put<UpdateWebhookResponses, UpdateWebhookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
