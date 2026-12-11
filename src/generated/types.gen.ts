@@ -677,6 +677,10 @@ export type CreateContactRequest = {
      * Global broadcast subscription status
      */
     unsubscribed?: boolean;
+    /**
+     * Single create only: false adds the contact without starting the automations that listen to new contacts or its segments. A batch uses its own trigger_automations (default false).
+     */
+    trigger_automations?: boolean;
     properties?: {
         [key: string]: string | number | boolean | null;
     };
@@ -684,6 +688,18 @@ export type CreateContactRequest = {
      * Manual segment IDs to assign this contact to
      */
     segment_ids?: Array<string>;
+    /**
+     * Topic choices for the contact, as in Resend. In a batch, a contact's own topics replace the batch's topics. For a contact that already exists, an opt_in does not replace an opt-out already recorded; use PATCH /v1/contacts/{id}/topics for that.
+     */
+    topics?: Array<ContactTopicChoice>;
+};
+
+export type ContactTopicChoice = {
+    /**
+     * The topic ID
+     */
+    id: string;
+    subscription: 'opt_in' | 'opt_out';
 };
 
 export type UpdateContactRequest = {
@@ -815,15 +831,42 @@ export type CreateContactBatchRequest = {
      */
     segment_ids?: Array<string>;
     /**
-     * Start the automations that listen to new contacts and segment joins, for the contacts this request adds. Off by default, so an import starts none.
+     * Topic choices for every contact that does not name its own
+     */
+    topics?: Array<ContactTopicChoice>;
+    /**
+     * Start the automations that listen to new contacts, segment joins and topic opt-ins, for the contacts this request adds. Off by default, so an import starts none.
      */
     trigger_automations?: boolean;
+    /**
+     * What to do with an email the team already has: upsert updates it (fields, segments and topics), skip leaves it as it is and adds only new contacts. Same name and values as Resend's contact import.
+     */
+    on_conflict?: 'upsert' | 'skip';
+    /**
+     * Another name for on_conflict: update is upsert. on_conflict wins when both are sent.
+     */
+    existing?: 'update' | 'skip';
+    /**
+     * Import the valid contacts and return the invalid ones in errors, instead of refusing the whole batch with 400. With no valid contact left the answer is still 400, with errors.
+     */
+    skip_invalid?: boolean;
 };
 
 export type ContactBatchCreated = {
     object: string;
     has_more: boolean;
-    data: Array<ContactSummary>;
+    /**
+     * One entry per contact written or skipped, in request order. A repeated email appears once per row.
+     */
+    data: Array<ContactBatchItem>;
+    /**
+     * The contacts left out with skip_invalid, by their index in the request. Empty otherwise.
+     */
+    errors: Array<{
+        index: number;
+        email: string | null;
+        error: string;
+    }>;
 };
 
 export type ContactSummary = {
@@ -2396,6 +2439,39 @@ export type AudienceMeta = {
     [key: string]: unknown;
 };
 
+export type ContactBatchItem = {
+    id: string;
+    email: string;
+    first_name?: string | null;
+    last_name?: string | null;
+    created_at: string;
+    unsubscribed: boolean;
+    /**
+     * The address is on a known throwaway-mailbox domain (set when the contact is created).
+     */
+    disposable: boolean;
+    /**
+     * The address is on the suppression list
+     */
+    suppressed: boolean;
+    /**
+     * The manual segments the contact is in. Lists and GET /v1/contacts/{id} return it.
+     */
+    segments?: Array<{
+        id: string;
+        name: string;
+        color: string | null;
+    }>;
+    /**
+     * true when this request added the contact, false when it already existed
+     */
+    created: boolean;
+    /**
+     * true when on_conflict skip left an existing contact unchanged
+     */
+    skipped: boolean;
+};
+
 export type LinkDomainError = {
     error: string;
     code?: 'invalid_hostname' | 'reserved_hostname' | 'no_matching_domain' | 'domain_not_verified' | 'link_domain_exists' | 'link_domains_unavailable' | 'link_domains_at_capacity' | 'plan_upgrade_required' | 'cloudflare_error';
@@ -2846,19 +2922,181 @@ export type ContactEvent = {
 
 export type AutomationStep = {
     key: string;
-    type: 'trigger' | 'send_email' | 'delay' | 'wait_until' | 'condition' | 'add_to_segment' | 'remove_from_segment';
     /**
-     * Depends on type; see the automations guide.
+     * wait_for_event (Resend) is accepted and stored as wait_for.
      */
-    config: {
+    type: 'trigger' | 'send_email' | 'delay' | 'wait_until' | 'wait_for' | 'condition' | 'add_to_segment' | 'remove_from_segment';
+    /**
+     * Depends on type: the trigger, send_email, delay, wait_until, wait_for, condition and segment configs below. See /docs/automations.
+     */
+    config: AutomationTriggerConfig | AutomationSendEmailConfig | AutomationDelayConfig | AutomationWaitUntilConfig | AutomationWaitForConfig | AutomationCondition | AutomationSegmentConfig;
+};
+
+/**
+ * type trigger. One of the trigger types and what it points at; Resend's { event_name } alone means an event trigger.
+ */
+export type AutomationTriggerConfig = {
+    type?: 'form_confirmed' | 'segment_added' | 'topic_subscribed' | 'contact_created' | 'event' | 'date_property' | 'manual';
+    /**
+     * form_confirmed: the signup form
+     */
+    form_id?: string;
+    /**
+     * segment_added: the segment
+     */
+    segment_id?: string;
+    /**
+     * topic_subscribed: the topic
+     */
+    topic_id?: string;
+    /**
+     * event: the event name (a-z, 0-9 and _ . : -, at most 64); a draft may leave it empty
+     */
+    event_name?: string;
+    /**
+     * date_property: the contact property holding the date (YYYY-MM-DD, or MM-DD for yearly)
+     */
+    property?: string;
+    /**
+     * date_property
+     */
+    recurrence?: 'yearly' | 'once';
+    /**
+     * date_property: days after the date; negative is before
+     */
+    offset_days?: number;
+    /**
+     * date_property: local time HH:MM in the contact's time zone, else the team's
+     */
+    time?: string;
+    filter?: AutomationCondition;
+};
+
+/**
+ * type send_email. The body (markdown or html, and text when sent) must contain {{unsubscribe_url}}.
+ */
+export type AutomationSendEmailConfig = {
+    subject: string;
+    preview_text?: string;
+    markdown?: string;
+    html?: string;
+    text?: string;
+    /**
+     * Overrides settings.from: an address or Name <address> on a verified domain
+     */
+    from?: string;
+    reply_to?: string;
+    /**
+     * Overrides settings.topic_id
+     */
+    topic_id?: string;
+    /**
+     * Skip the email when the run reaches it later than this
+     */
+    max_late_hours?: number;
+};
+
+/**
+ * type delay: 1 minute to 90 days.
+ */
+export type AutomationDelayConfig = {
+    /**
+     * Such as 30 minutes, 2 hours or 3 days
+     */
+    duration: string;
+};
+
+/**
+ * type wait_until: the next such local time.
+ */
+export type AutomationWaitUntilConfig = {
+    /**
+     * HH:MM
+     */
+    time: string;
+    days?: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'>;
+    timezone?: 'contact' | 'team';
+};
+
+/**
+ * type wait_for (or Resend's wait_for_event): wait until the contact does this, or the timeout. Leaves by event_received or timeout connections.
+ */
+export type AutomationWaitForConfig = {
+    /**
+     * Defaults to event for wait_for_event
+     */
+    type?: 'event' | 'email_opened' | 'email_clicked';
+    /**
+     * event: the event name
+     */
+    event_name?: string;
+    /**
+     * email_opened, email_clicked: an email step that always runs before this one
+     */
+    step_key?: string;
+    /**
+     * email_clicked: only this link
+     */
+    url?: string;
+    /**
+     * 1 minute to 30 days
+     */
+    timeout: string;
+};
+
+/**
+ * type condition (and a trigger's filter). Leaves by condition_met and condition_not_met connections.
+ */
+export type AutomationCondition = {
+    type: 'rule' | 'and' | 'or' | 'in_segment' | 'subscribed_to_topic' | 'email_opened' | 'email_clicked' | 'event_since_entry';
+    /**
+     * rule: contact.<property>, or event.<property> on an event trigger
+     */
+    field?: string;
+    operator?: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'starts_with' | 'ends_with' | 'exists' | 'not_exists' | 'is_empty';
+    /**
+     * rule: a string, number or boolean
+     */
+    value?: string | number | boolean | null;
+    /**
+     * and, or: conditions, not nested
+     */
+    rules?: Array<{
         [key: string]: unknown;
-    };
+    }>;
+    /**
+     * in_segment
+     */
+    segment_id?: string;
+    /**
+     * subscribed_to_topic
+     */
+    topic_id?: string;
+    /**
+     * email_opened, email_clicked: an email step that always runs before this one
+     */
+    step_key?: string;
+    /**
+     * email_clicked: only this link
+     */
+    url?: string;
+    /**
+     * event_since_entry
+     */
+    event_name?: string;
+};
+
+/**
+ * type add_to_segment or remove_from_segment.
+ */
+export type AutomationSegmentConfig = {
+    segment_id: string;
 };
 
 export type AutomationConnection = {
     from: string;
     to: string;
-    type?: 'default' | 'condition_met' | 'condition_not_met';
+    type?: 'default' | 'condition_met' | 'condition_not_met' | 'event_received' | 'timeout';
 };
 
 export type AutomationSummary = {
@@ -2872,7 +3110,7 @@ export type AutomationSummary = {
     paused_at?: string | null;
     has_unpublished_changes: boolean;
     /**
-     * The published trigger
+     * The published trigger, or the draft's before the first publish
      */
     trigger: {
         type?: string;
@@ -2902,7 +3140,7 @@ export type Automation = {
     paused_at?: string | null;
     has_unpublished_changes: boolean;
     /**
-     * The published trigger
+     * The published trigger, or the draft's before the first publish
      */
     trigger: {
         type?: string;
@@ -2980,10 +3218,13 @@ export type AutomationRun = {
     version: number | null;
     status: 'running' | 'completed' | 'exited' | 'failed';
     exit_reason: string | null;
+    /**
+     * Null once the contact was deleted; the run stays, with exit_reason contact_deleted.
+     */
     contact: {
         id: string;
         email: string;
-    };
+    } | null;
     /**
      * The step the run is at
      */
@@ -3023,6 +3264,14 @@ export type AutomationMetrics = {
     exit_reasons: {
         [key: string]: number;
     };
+    /**
+     * Contacts waiting to enter now: triggered while the hourly entry limit was used up. They enter in order as the limit allows, for as long as the automation is active.
+     */
+    waiting_to_enter?: number;
+    /**
+     * New runs the automation may start per hour (the plan's hourly send limit, a quarter of it in a new account's first week).
+     */
+    entry_limit_per_hour?: number;
     steps: Array<{
         key?: string;
         sent?: number;
@@ -6620,7 +6869,7 @@ export type CreateContactError = CreateContactErrors[keyof CreateContactErrors];
 
 export type CreateContactResponses = {
     /**
-     * Contact created. The bulk form returns the created and updated contacts as a list.
+     * Contact created. The bulk form returns the created, updated and skipped contacts as a list.
      */
     201: ContactCreated | ContactBatchCreated;
 };
@@ -6788,6 +7037,10 @@ export type DeleteSegmentErrors = {
      * Resource not found
      */
     404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
     /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */
@@ -7143,6 +7396,10 @@ export type GetCapabilitiesResponses = {
         scopes: Array<string>;
         team_id: string | null;
         team_sending_status: string | null;
+        /**
+         * True while the team's sending is paused for a review: new sends answer 403 and queued mail waits until it resumes.
+         */
+        team_sending_paused?: boolean;
         account: {
             /**
              * The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
@@ -9224,6 +9481,77 @@ export type ArchiveAutomationResponses = {
 };
 
 export type ArchiveAutomationResponse = ArchiveAutomationResponses[keyof ArchiveAutomationResponses];
+
+export type SendAutomationStepTestData = {
+    body: {
+        /**
+         * A team member's address
+         */
+        to: string;
+    };
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+        /**
+         * The step key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/steps/{key}/test';
+};
+
+export type SendAutomationStepTestErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type SendAutomationStepTestError = SendAutomationStepTestErrors[keyof SendAutomationStepTestErrors];
+
+export type SendAutomationStepTestResponses = {
+    /**
+     * The test email was queued
+     */
+    200: {
+        object: string;
+        id: string;
+        status: string;
+    };
+};
+
+export type SendAutomationStepTestResponse = SendAutomationStepTestResponses[keyof SendAutomationStepTestResponses];
 
 export type GetAutomationMetricsData = {
     body?: never;
@@ -13153,6 +13481,10 @@ export type DeleteSignupFormErrors = {
      * Resource not found
      */
     404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
     /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */

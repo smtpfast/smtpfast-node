@@ -7170,7 +7170,7 @@
       "post": {
         "operationId": "createContact",
         "summary": "Create a contact",
-        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. New contacts count against the contact limit of the team's own plan; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
+        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them, or with on_conflict skip leaves them alone, and says per contact whether it was created. topics sets topic choices, as in Resend. With skip_invalid the bulk form imports the valid contacts and lists the others in errors. New contacts count against the contact limit of the team's own plan; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
         "tags": [
           "Contacts"
         ],
@@ -7193,7 +7193,7 @@
         },
         "responses": {
           "201": {
-            "description": "Contact created. The bulk form returns the created and updated contacts as a list.",
+            "description": "Contact created. The bulk form returns the created, updated and skipped contacts as a list.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7902,7 +7902,7 @@
       "delete": {
         "operationId": "deleteSegment",
         "summary": "Delete a segment",
-        "description": "Delete a segment. Its contacts stay; only their membership in this segment goes.",
+        "description": "Delete a segment. Its contacts stay; only their membership in this segment goes. A segment that an active or paused automation uses cannot be deleted (409, listing the automations).",
         "tags": [
           "Contacts"
         ],
@@ -7950,6 +7950,16 @@
           },
           "404": {
             "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -8426,6 +8436,11 @@
                         "null"
                       ],
                       "example": "active"
+                    },
+                    "team_sending_paused": {
+                      "type": "boolean",
+                      "example": false,
+                      "description": "True while the team's sending is paused for a review: new sends answer 403 and queued mail waits until it resumes."
                     },
                     "account": {
                       "type": "object",
@@ -11221,7 +11236,7 @@
       "delete": {
         "operationId": "deleteTopic",
         "summary": "Delete a topic",
-        "description": "Delete a topic and every contact's choice about it. A topic that a form signs people up to, or that a broadcast not yet sent belongs to, cannot be deleted (409); sent broadcasts lose the label. Requires the contact:write scope.",
+        "description": "Delete a topic and every contact's choice about it. A topic that a form signs people up to, or that a broadcast not yet sent belongs to, cannot be deleted (409), and neither can one an active or paused automation uses; sent broadcasts lose the label. Requires the contact:write scope.",
         "tags": [
           "Contacts"
         ],
@@ -12862,6 +12877,170 @@
           "automations"
         ],
         "x-sdk-method": "archive"
+      }
+    },
+    "/v1/automations/{id}/steps/{key}/test": {
+      "post": {
+        "operationId": "sendAutomationStepTest",
+        "summary": "Send a test of an automation email step",
+        "description": "One copy of an email step of the draft, as it is now, to a team member's own address, with the same checks as a broadcast test (verified sender, unsubscribe link, content). Merge tags use a sample contact. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "tags": [
+          "Automations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The automation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "The step key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "to"
+                ],
+                "properties": {
+                  "to": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "A team member's address"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The test email was queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "email"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "queued"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "automations"
+        ],
+        "x-sdk-method": "sendStepTest"
       }
     },
     "/v1/automations/{id}/metrics": {
@@ -21280,7 +21459,7 @@
       "delete": {
         "operationId": "deleteSignupForm",
         "summary": "Delete a signup form",
-        "description": "Delete a signup form. Embedded snippets pointing at this form will stop working.",
+        "description": "Delete a signup form. Embedded snippets pointing at this form will stop working. A form that an active or paused automation starts from cannot be deleted (409, listing the automations).",
         "tags": [
           "Forms"
         ],
@@ -21328,6 +21507,16 @@
           },
           "404": {
             "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -23862,6 +24051,11 @@
             "description": "Global broadcast subscription status",
             "example": false
           },
+          "trigger_automations": {
+            "type": "boolean",
+            "default": true,
+            "description": "Single create only: false adds the contact without starting the automations that listen to new contacts or its segments. A batch uses its own trigger_automations (default false)."
+          },
           "properties": {
             "type": "object",
             "additionalProperties": {
@@ -23893,6 +24087,35 @@
             },
             "example": [
               "clx_segment123"
+            ]
+          },
+          "topics": {
+            "type": "array",
+            "maxItems": 100,
+            "description": "Topic choices for the contact, as in Resend. In a batch, a contact's own topics replace the batch's topics. For a contact that already exists, an opt_in does not replace an opt-out already recorded; use PATCH /v1/contacts/{id}/topics for that.",
+            "items": {
+              "$ref": "#/components/schemas/ContactTopicChoice"
+            }
+          }
+        }
+      },
+      "ContactTopicChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "subscription"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The topic ID",
+            "example": "top_newsletter"
+          },
+          "subscription": {
+            "type": "string",
+            "enum": [
+              "opt_in",
+              "opt_out"
             ]
           }
         }
@@ -24254,10 +24477,40 @@
               "type": "string"
             }
           },
+          "topics": {
+            "type": "array",
+            "maxItems": 100,
+            "description": "Topic choices for every contact that does not name its own",
+            "items": {
+              "$ref": "#/components/schemas/ContactTopicChoice"
+            }
+          },
           "trigger_automations": {
             "type": "boolean",
             "default": false,
-            "description": "Start the automations that listen to new contacts and segment joins, for the contacts this request adds. Off by default, so an import starts none."
+            "description": "Start the automations that listen to new contacts, segment joins and topic opt-ins, for the contacts this request adds. Off by default, so an import starts none."
+          },
+          "on_conflict": {
+            "type": "string",
+            "enum": [
+              "upsert",
+              "skip"
+            ],
+            "default": "upsert",
+            "description": "What to do with an email the team already has: upsert updates it (fields, segments and topics), skip leaves it as it is and adds only new contacts. Same name and values as Resend's contact import."
+          },
+          "existing": {
+            "type": "string",
+            "enum": [
+              "update",
+              "skip"
+            ],
+            "description": "Another name for on_conflict: update is upsert. on_conflict wins when both are sent."
+          },
+          "skip_invalid": {
+            "type": "boolean",
+            "default": false,
+            "description": "Import the valid contacts and return the invalid ones in errors, instead of refusing the whole batch with 400. With no valid contact left the answer is still 400, with errors."
           }
         }
       },
@@ -24266,7 +24519,8 @@
         "required": [
           "object",
           "has_more",
-          "data"
+          "data",
+          "errors"
         ],
         "properties": {
           "object": {
@@ -24279,8 +24533,38 @@
           },
           "data": {
             "type": "array",
+            "description": "One entry per contact written or skipped, in request order. A repeated email appears once per row.",
             "items": {
-              "$ref": "#/components/schemas/ContactSummary"
+              "$ref": "#/components/schemas/ContactBatchItem"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "description": "The contacts left out with skip_invalid, by their index in the request. Empty otherwise.",
+            "items": {
+              "type": "object",
+              "required": [
+                "index",
+                "email",
+                "error"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "example": 3
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "ada@example"
+                },
+                "error": {
+                  "type": "string",
+                  "example": "Invalid email address"
+                }
+              }
             }
           }
         }
@@ -28652,6 +28936,99 @@
           "segment_id": "clx_segment123"
         }
       },
+      "ContactBatchItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "created_at",
+          "unsubscribed",
+          "disposable",
+          "suppressed",
+          "created",
+          "skipped"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "clx_contact123"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "steve@example.com"
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Steve"
+          },
+          "last_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Wozniak"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unsubscribed": {
+            "type": "boolean",
+            "example": false
+          },
+          "disposable": {
+            "type": "boolean",
+            "example": false,
+            "description": "The address is on a known throwaway-mailbox domain (set when the contact is created)."
+          },
+          "suppressed": {
+            "type": "boolean",
+            "example": false,
+            "description": "The address is on the suppression list"
+          },
+          "segments": {
+            "type": "array",
+            "description": "The manual segments the contact is in. Lists and GET /v1/contacts/{id} return it.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "color"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "example": "seg_product"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Product updates"
+                },
+                "color": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "#10b981"
+                }
+              }
+            }
+          },
+          "created": {
+            "type": "boolean",
+            "description": "true when this request added the contact, false when it already existed"
+          },
+          "skipped": {
+            "type": "boolean",
+            "description": "true when on_conflict skip left an existing contact unchanged"
+          }
+        }
+      },
       "LinkDomainError": {
         "type": "object",
         "required": [
@@ -29952,15 +30329,337 @@
               "send_email",
               "delay",
               "wait_until",
+              "wait_for",
               "condition",
               "add_to_segment",
               "remove_from_segment"
-            ]
+            ],
+            "description": "wait_for_event (Resend) is accepted and stored as wait_for."
           },
           "config": {
             "type": "object",
-            "additionalProperties": true,
-            "description": "Depends on type; see the automations guide."
+            "description": "Depends on type: the trigger, send_email, delay, wait_until, wait_for, condition and segment configs below. See /docs/automations.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutomationTriggerConfig"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationSendEmailConfig"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationDelayConfig"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationWaitUntilConfig"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationWaitForConfig"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationCondition"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationSegmentConfig"
+              }
+            ]
+          }
+        }
+      },
+      "AutomationTriggerConfig": {
+        "type": "object",
+        "description": "type trigger. One of the trigger types and what it points at; Resend's { event_name } alone means an event trigger.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "form_confirmed",
+              "segment_added",
+              "topic_subscribed",
+              "contact_created",
+              "event",
+              "date_property",
+              "manual"
+            ]
+          },
+          "form_id": {
+            "type": "string",
+            "description": "form_confirmed: the signup form"
+          },
+          "segment_id": {
+            "type": "string",
+            "description": "segment_added: the segment"
+          },
+          "topic_id": {
+            "type": "string",
+            "description": "topic_subscribed: the topic"
+          },
+          "event_name": {
+            "type": "string",
+            "description": "event: the event name (a-z, 0-9 and _ . : -, at most 64); a draft may leave it empty"
+          },
+          "property": {
+            "type": "string",
+            "description": "date_property: the contact property holding the date (YYYY-MM-DD, or MM-DD for yearly)"
+          },
+          "recurrence": {
+            "type": "string",
+            "enum": [
+              "yearly",
+              "once"
+            ],
+            "default": "yearly",
+            "description": "date_property"
+          },
+          "offset_days": {
+            "type": "integer",
+            "minimum": -365,
+            "maximum": 365,
+            "default": 0,
+            "description": "date_property: days after the date; negative is before"
+          },
+          "time": {
+            "type": "string",
+            "description": "date_property: local time HH:MM in the contact's time zone, else the team's",
+            "default": "09:00"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/AutomationCondition"
+          }
+        }
+      },
+      "AutomationSendEmailConfig": {
+        "type": "object",
+        "description": "type send_email. The body (markdown or html, and text when sent) must contain {{unsubscribe_url}}.",
+        "required": [
+          "subject"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 998
+          },
+          "preview_text": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "html": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "Overrides settings.from: an address or Name <address> on a verified domain"
+          },
+          "reply_to": {
+            "type": "string",
+            "format": "email"
+          },
+          "topic_id": {
+            "type": "string",
+            "description": "Overrides settings.topic_id"
+          },
+          "max_late_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "default": 72,
+            "description": "Skip the email when the run reaches it later than this"
+          }
+        }
+      },
+      "AutomationDelayConfig": {
+        "type": "object",
+        "description": "type delay: 1 minute to 90 days.",
+        "required": [
+          "duration"
+        ],
+        "properties": {
+          "duration": {
+            "type": "string",
+            "description": "Such as 30 minutes, 2 hours or 3 days",
+            "example": "2 days"
+          }
+        }
+      },
+      "AutomationWaitUntilConfig": {
+        "type": "object",
+        "description": "type wait_until: the next such local time.",
+        "required": [
+          "time"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "description": "HH:MM",
+            "example": "09:00"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ]
+            }
+          },
+          "timezone": {
+            "type": "string",
+            "enum": [
+              "contact",
+              "team"
+            ],
+            "default": "contact"
+          }
+        }
+      },
+      "AutomationWaitForConfig": {
+        "type": "object",
+        "description": "type wait_for (or Resend's wait_for_event): wait until the contact does this, or the timeout. Leaves by event_received or timeout connections.",
+        "required": [
+          "timeout"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "event",
+              "email_opened",
+              "email_clicked"
+            ],
+            "description": "Defaults to event for wait_for_event"
+          },
+          "event_name": {
+            "type": "string",
+            "description": "event: the event name"
+          },
+          "step_key": {
+            "type": "string",
+            "description": "email_opened, email_clicked: an email step that always runs before this one"
+          },
+          "url": {
+            "type": "string",
+            "description": "email_clicked: only this link"
+          },
+          "timeout": {
+            "type": "string",
+            "description": "1 minute to 30 days",
+            "example": "3 days"
+          }
+        }
+      },
+      "AutomationCondition": {
+        "type": "object",
+        "description": "type condition (and a trigger's filter). Leaves by condition_met and condition_not_met connections.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "and",
+              "or",
+              "in_segment",
+              "subscribed_to_topic",
+              "email_opened",
+              "email_clicked",
+              "event_since_entry"
+            ]
+          },
+          "field": {
+            "type": "string",
+            "description": "rule: contact.<property>, or event.<property> on an event trigger"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "neq",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "contains",
+              "starts_with",
+              "ends_with",
+              "exists",
+              "not_exists",
+              "is_empty"
+            ]
+          },
+          "value": {
+            "description": "rule: a string, number or boolean",
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "and, or: conditions, not nested"
+          },
+          "segment_id": {
+            "type": "string",
+            "description": "in_segment"
+          },
+          "topic_id": {
+            "type": "string",
+            "description": "subscribed_to_topic"
+          },
+          "step_key": {
+            "type": "string",
+            "description": "email_opened, email_clicked: an email step that always runs before this one"
+          },
+          "url": {
+            "type": "string",
+            "description": "email_clicked: only this link"
+          },
+          "event_name": {
+            "type": "string",
+            "description": "event_since_entry"
+          }
+        }
+      },
+      "AutomationSegmentConfig": {
+        "type": "object",
+        "description": "type add_to_segment or remove_from_segment.",
+        "required": [
+          "segment_id"
+        ],
+        "properties": {
+          "segment_id": {
+            "type": "string"
           }
         }
       },
@@ -29984,7 +30683,9 @@
             "enum": [
               "default",
               "condition_met",
-              "condition_not_met"
+              "condition_not_met",
+              "event_received",
+              "timeout"
             ],
             "default": "default"
           }
@@ -30062,7 +30763,7 @@
               "object",
               "null"
             ],
-            "description": "The published trigger",
+            "description": "The published trigger, or the draft's before the first publish",
             "properties": {
               "type": {
                 "type": "string",
@@ -30203,7 +30904,7 @@
               "object",
               "null"
             ],
-            "description": "The published trigger",
+            "description": "The published trigger, or the draft's before the first publish",
             "properties": {
               "type": {
                 "type": "string",
@@ -30449,7 +31150,11 @@
             "example": "unsubscribed"
           },
           "contact": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Null once the contact was deleted; the run stays, with exit_reason contact_deleted.",
             "required": [
               "id",
               "email"
@@ -30614,6 +31319,14 @@
             "additionalProperties": {
               "type": "integer"
             }
+          },
+          "waiting_to_enter": {
+            "type": "integer",
+            "description": "Contacts waiting to enter now: triggered while the hourly entry limit was used up. They enter in order as the limit allows, for as long as the automation is active."
+          },
+          "entry_limit_per_hour": {
+            "type": "integer",
+            "description": "New runs the automation may start per hour (the plan's hourly send limit, a quarter of it in a new account's first week)."
           },
           "steps": {
             "type": "array",

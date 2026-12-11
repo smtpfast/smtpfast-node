@@ -411,6 +411,9 @@ export function createResources(core: Core) {
       /** Archive an automation. `POST /v1/automations/{id}/archive` */
       archive: (id: string, options?: RequestOptions): Promise<Result<T.ArchiveAutomationResponses>> =>
         core.call(sdk.archiveAutomation, { path: { id } }, options),
+      /** Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test` */
+      sendStepTest: (id: string, key: string, body: T.SendAutomationStepTestData["body"], options?: RequestOptions): Promise<Result<T.SendAutomationStepTestResponses>> =>
+        core.call(sdk.sendAutomationStepTest, { path: { id, key }, body }, options),
       /** Get automation metrics. `GET /v1/automations/{id}/metrics` */
       getMetrics: (id: string, query?: T.GetAutomationMetricsData["query"], options?: RequestOptions): Promise<Result<T.GetAutomationMetricsResponses>> =>
         core.call(sdk.getAutomationMetrics, { path: { id }, query }, options),
