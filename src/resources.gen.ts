@@ -5,6 +5,11 @@ import type { Core, ItemOf, RequestOptions, Result } from "./core.js";
 
 export function createResources(core: Core) {
   return {
+    feedback: {
+      /** Submit product feedback. `POST /v1/feedback` */
+      submit: (body: T.SubmitFeedbackData["body"], options?: RequestOptions): Promise<Result<T.SubmitFeedbackResponses>> =>
+        core.call(sdk.submitFeedback, { body }, options),
+    },
     logs: {
       /** List email events. `GET /v1/logs` */
       list: (query?: T.ListLogsData["query"], options?: RequestOptions): Promise<Result<T.ListLogsResponses>> =>
@@ -194,6 +199,29 @@ export function createResources(core: Core) {
             core.call(sdk.getInboxDraftAttachment, { path: { inbox_id: inboxId, draft_id: draftId, attachment_id: attachmentId } }, options),
         },
       },
+    },
+    agents: {
+      /** List agents. `GET /v1/agents` */
+      list: (query?: T.ListAgentsData["query"], options?: RequestOptions): Promise<Result<T.ListAgentsResponses>> =>
+        core.call(sdk.listAgents, { query }, options),
+      /** Every item of list, fetching the following pages as you iterate. */
+      listAll: (query?: Omit<NonNullable<T.ListAgentsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListAgentsResponses>>> =>
+        core.paginate(sdk.listAgents, { query }, options),
+      /** Create agent. `POST /v1/agents` */
+      create: (body: T.CreateAgentData["body"], options?: RequestOptions): Promise<Result<T.CreateAgentResponses>> =>
+        core.call(sdk.createAgent, { body }, options),
+      /** Get agent. `GET /v1/agents/{id}` */
+      get: (id: string, options?: RequestOptions): Promise<Result<T.GetAgentResponses>> =>
+        core.call(sdk.getAgent, { path: { id } }, options),
+      /** Update agent. `PATCH /v1/agents/{id}` */
+      update: (id: string, body: T.UpdateAgentData["body"], options?: RequestOptions): Promise<Result<T.UpdateAgentResponses>> =>
+        core.call(sdk.updateAgent, { path: { id }, body }, options),
+      /** Delete agent. `DELETE /v1/agents/{id}` */
+      delete: (id: string, query?: T.DeleteAgentData["query"], options?: RequestOptions): Promise<Result<T.DeleteAgentResponses>> =>
+        core.call(sdk.deleteAgent, { path: { id }, query }, options),
+      /** Rotate agent key. `POST /v1/agents/{id}/rotate-key` */
+      rotateKey: (id: string, options?: RequestOptions): Promise<Result<T.RotateAgentKeyResponses>> =>
+        core.call(sdk.rotateAgentKey, { path: { id } }, options),
     },
     contactProperties: {
       /** List contact properties. `GET /v1/contact-properties` */
@@ -411,6 +439,9 @@ export function createResources(core: Core) {
       /** Archive an automation. `POST /v1/automations/{id}/archive` */
       archive: (id: string, options?: RequestOptions): Promise<Result<T.ArchiveAutomationResponses>> =>
         core.call(sdk.archiveAutomation, { path: { id } }, options),
+      /** Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test` */
+      sendStepTest: (id: string, key: string, body: T.SendAutomationStepTestData["body"], options?: RequestOptions): Promise<Result<T.SendAutomationStepTestResponses>> =>
+        core.call(sdk.sendAutomationStepTest, { path: { id, key }, body }, options),
       /** Get automation metrics. `GET /v1/automations/{id}/metrics` */
       getMetrics: (id: string, query?: T.GetAutomationMetricsData["query"], options?: RequestOptions): Promise<Result<T.GetAutomationMetricsResponses>> =>
         core.call(sdk.getAutomationMetrics, { path: { id }, query }, options),
@@ -662,6 +693,14 @@ export function createResources(core: Core) {
       /** Delete a signup form. `DELETE /v1/forms/{id}` */
       delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteSignupFormResponses>> =>
         core.call(sdk.deleteSignupForm, { path: { id } }, options),
+      submissions: {
+        /** List form submissions. `GET /v1/forms/{id}/submissions` */
+        list: (id: string, query?: T.ListFormSubmissionsData["query"], options?: RequestOptions): Promise<Result<T.ListFormSubmissionsResponses>> =>
+          core.call(sdk.listFormSubmissions, { path: { id }, query }, options),
+        /** Every item of list, fetching the following pages as you iterate. */
+        listAll: (id: string, query?: Omit<NonNullable<T.ListFormSubmissionsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListFormSubmissionsResponses>>> =>
+          core.paginate(sdk.listFormSubmissions, { path: { id }, query }, options),
+      },
       pending: {
         /** List pending signups. `GET /v1/forms/{id}/pending` */
         list: (id: string, query?: T.ListPendingSignupsData["query"], options?: RequestOptions): Promise<Result<T.ListPendingSignupsResponses>> =>
@@ -704,6 +743,18 @@ export function createResources(core: Core) {
       /** Get analytics. `GET /v1/analytics` */
       get: (query?: T.GetAnalyticsData["query"], options?: RequestOptions): Promise<Result<T.GetAnalyticsResponses>> =>
         core.call(sdk.getAnalytics, { query }, options),
+    },
+    deliverability: {
+      /** Get deliverability insights. `GET /v1/deliverability` */
+      get: (query?: T.GetDeliverabilityData["query"], options?: RequestOptions): Promise<Result<T.GetDeliverabilityResponses>> =>
+        core.call(sdk.getDeliverability, { query }, options),
+    },
+    reports: {
+      deliverability: {
+        /** Get the monthly deliverability report. `GET /v1/reports/deliverability` */
+        get: (query?: T.GetDeliverabilityReportData["query"], options?: RequestOptions): Promise<Result<T.GetDeliverabilityReportResponses>> =>
+          core.call(sdk.getDeliverabilityReport, { query }, options),
+      },
     },
   };
 }

@@ -473,6 +473,10 @@ export type SendEmailRequest = {
      */
     category?: 'transactional' | 'marketing';
     /**
+     * Resend-compatible. The team topic this marketing email belongs to. A recipient whose subscription to it is opt_out (their own choice, or the topic default for an address that is not a contact) is dropped like a suppressed one: a dropped To, Cc or Bcc is left out, and with no To left the request is refused with 422 and the addresses in suppressed (Resend accepts the email and marks it failed instead). Contacts who unsubscribed from everything and suppressed addresses are always left out. The unsubscribe link and the one-click List-Unsubscribe header remove that topic only; a copy to several addresses keeps the email-wide link. A topic that is not the team's is refused with 400, and so is a topic on a transactional email, which ignores topics. Omit it, or send null, to send as before.
+     */
+    topic_id?: string | null;
+    /**
      * Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the account's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track="off" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.
      */
     track_clicks?: boolean;
@@ -677,6 +681,10 @@ export type CreateContactRequest = {
      * Global broadcast subscription status
      */
     unsubscribed?: boolean;
+    /**
+     * Single create only: false adds the contact without starting the automations that listen to new contacts or its segments. A batch uses its own trigger_automations (default false).
+     */
+    trigger_automations?: boolean;
     properties?: {
         [key: string]: string | number | boolean | null;
     };
@@ -684,6 +692,18 @@ export type CreateContactRequest = {
      * Manual segment IDs to assign this contact to
      */
     segment_ids?: Array<string>;
+    /**
+     * Topic choices for the contact, as in Resend. In a batch, a contact's own topics replace the batch's topics. For a contact that already exists, an opt_in does not replace an opt-out already recorded; use PATCH /v1/contacts/{id}/topics for that.
+     */
+    topics?: Array<ContactTopicChoice>;
+};
+
+export type ContactTopicChoice = {
+    /**
+     * The topic ID
+     */
+    id: string;
+    subscription: 'opt_in' | 'opt_out';
 };
 
 export type UpdateContactRequest = {
@@ -815,15 +835,42 @@ export type CreateContactBatchRequest = {
      */
     segment_ids?: Array<string>;
     /**
-     * Start the automations that listen to new contacts and segment joins, for the contacts this request adds. Off by default, so an import starts none.
+     * Topic choices for every contact that does not name its own
+     */
+    topics?: Array<ContactTopicChoice>;
+    /**
+     * Start the automations that listen to new contacts, segment joins and topic opt-ins, for the contacts this request adds. Off by default, so an import starts none.
      */
     trigger_automations?: boolean;
+    /**
+     * What to do with an email the team already has: upsert updates it (fields, segments and topics), skip leaves it as it is and adds only new contacts. Same name and values as Resend's contact import.
+     */
+    on_conflict?: 'upsert' | 'skip';
+    /**
+     * Another name for on_conflict: update is upsert. on_conflict wins when both are sent.
+     */
+    existing?: 'update' | 'skip';
+    /**
+     * Import the valid contacts and return the invalid ones in errors, instead of refusing the whole batch with 400. With no valid contact left the answer is still 400, with errors.
+     */
+    skip_invalid?: boolean;
 };
 
 export type ContactBatchCreated = {
     object: string;
     has_more: boolean;
-    data: Array<ContactSummary>;
+    /**
+     * One entry per contact written or skipped, in request order. A repeated email appears once per row.
+     */
+    data: Array<ContactBatchItem>;
+    /**
+     * The contacts left out with skip_invalid, by their index in the request. Empty otherwise.
+     */
+    errors: Array<{
+        index: number;
+        email: string | null;
+        error: string;
+    }>;
 };
 
 export type ContactSummary = {
@@ -1314,7 +1361,7 @@ export type CreateTemplateRequest = {
      */
     alias?: string | null;
     /**
-     * Default sender, e.g. "Acme <orders@acme.com>". A send can override it.
+     * Default sender, e.g. "Acme <orders@yourapp.com>". A send can override it.
      */
     from?: string | null;
     /**
@@ -1358,7 +1405,7 @@ export type UpdateTemplateRequest = {
      */
     alias?: string | null;
     /**
-     * Default sender, e.g. "Acme <orders@acme.com>". A send can override it.
+     * Default sender, e.g. "Acme <orders@yourapp.com>". A send can override it.
      */
     from?: string | null;
     /**
@@ -1515,6 +1562,28 @@ export type SignupForm = {
     id: string;
     name: string;
     fields: Array<'email' | 'first_name' | 'last_name'>;
+    /**
+     * Extra questions shown after the built-in fields, in this order. Each non-empty answer is saved as a contact property; an empty answer never clears one.
+     */
+    custom_fields: Array<{
+        /**
+         * The contact property the answer is saved to, and the input's name in a submission. Cannot be a built-in field (email, first_name, last_name), start with an underscore, or be a property declared as a number.
+         */
+        key: string;
+        /**
+         * Shown above the input, as text.
+         */
+        label: string;
+        /**
+         * text: one line of text, without links. url: an http:// or https:// link.
+         */
+        type: 'text' | 'url';
+        required: boolean;
+        /**
+         * The longest answer accepted.
+         */
+        max_length: number;
+    }>;
     button_text: string;
     button_color: string;
     success_message: string;
@@ -1589,6 +1658,27 @@ export type SignupFormList = {
     data: Array<SignupForm>;
 };
 
+export type FormSubmission = {
+    id: string;
+    form_id: string;
+    /**
+     * The contact if one already existed at submission time and still exists.
+     */
+    contact_id: string | null;
+    created_at: string;
+    email: string;
+    /**
+     * Submitted names and non-empty custom answers by field key.
+     */
+    fields: {
+        [key: string]: string;
+    };
+    /**
+     * The form's consent text at submission time.
+     */
+    consent_text: string | null;
+};
+
 export type PendingSignupList = {
     object: string;
     has_more: boolean;
@@ -1602,6 +1692,10 @@ export type PendingSignupList = {
      * How many of the matching signups were submitted through Tor. Approve all leaves these out.
      */
     tor_total: number;
+    /**
+     * How many of the matching signups had their confirmation held by the daily limit for the address. Approve all leaves these out.
+     */
+    held_total: number;
     /**
      * How many of the matching signups Approve all would confirm.
      */
@@ -1626,12 +1720,22 @@ export type PendingSignup = {
      */
     source_url: string | null;
     /**
+     * The custom field answers the person gave, by property key. They are saved on the contact when the signup is confirmed. Empty when there are none.
+     */
+    properties: {
+        [key: string]: string;
+    };
+    /**
      * The confirmation email and its current status. Null when no email was queued for this signup, or for signups recorded before this was tracked.
      */
     confirmation_email: {
         id?: string;
         status?: string;
     } | null;
+    /**
+     * Set when no new confirmation email was sent because the address had reached its daily limit of confirmation emails, which often means someone is using the form to flood that address. Approve all leaves these signups pending.
+     */
+    confirmation_held_at: string | null;
 };
 
 export type SignupFormDeleted = {
@@ -1649,6 +1753,28 @@ export type CreateSignupFormRequest = {
      * email is always included.
      */
     fields?: Array<'email' | 'first_name' | 'last_name'>;
+    /**
+     * Extra questions, up to 5, in the order shown. Replaces the form's list; send [] to remove them all. Each non-empty answer is saved as a contact property, on a double opt-in form when the signup is confirmed.
+     */
+    custom_fields?: Array<{
+        /**
+         * The contact property the answer is saved to, and the input's name in a submission. Cannot be a built-in field (email, first_name, last_name), start with an underscore, or be a property declared as a number.
+         */
+        key: string;
+        /**
+         * Shown above the input, as text.
+         */
+        label: string;
+        /**
+         * text: one line of text, without links. url: an http:// or https:// link.
+         */
+        type?: 'text' | 'url';
+        required?: boolean;
+        /**
+         * The longest answer accepted. Defaults to 200 for text and 500 for url; at least 12 for url.
+         */
+        max_length?: number;
+    }>;
     button_text?: string;
     button_color?: string;
     success_message?: string;
@@ -1702,6 +1828,28 @@ export type CreateSignupFormRequest = {
 export type UpdateSignupFormRequest = {
     name?: string;
     fields?: Array<'email' | 'first_name' | 'last_name'>;
+    /**
+     * Extra questions, up to 5, in the order shown. Replaces the form's list; send [] to remove them all. Each non-empty answer is saved as a contact property, on a double opt-in form when the signup is confirmed.
+     */
+    custom_fields?: Array<{
+        /**
+         * The contact property the answer is saved to, and the input's name in a submission. Cannot be a built-in field (email, first_name, last_name), start with an underscore, or be a property declared as a number.
+         */
+        key: string;
+        /**
+         * Shown above the input, as text.
+         */
+        label: string;
+        /**
+         * text: one line of text, without links. url: an http:// or https:// link.
+         */
+        type?: 'text' | 'url';
+        required?: boolean;
+        /**
+         * The longest answer accepted. Defaults to 200 for text and 500 for url; at least 12 for url.
+         */
+        max_length?: number;
+    }>;
     button_text?: string;
     button_color?: string;
     success_message?: string;
@@ -1748,6 +1896,10 @@ export type AddDomainRequest = {
      * The domain name to register for sending
      */
     domain: string;
+    /**
+     * Where we send from and store mail for this domain. Choose eu-west-2 (London, the default) or eu-central-1 (Frankfurt, if available to your team). You cannot change it later.
+     */
+    region?: 'eu-west-2' | 'eu-central-1';
 };
 
 /**
@@ -1756,6 +1908,7 @@ export type AddDomainRequest = {
 export type DomainListItem = {
     id: string;
     domain: string;
+    region: string;
     /**
      * Same as domain. Resend calls this field name.
      */
@@ -1767,6 +1920,10 @@ export type DomainListItem = {
     dkim_status: string;
     spf_status: string;
     dmarc_status: string;
+    /**
+     * How the domain signs with DKIM. easy: three CNAME records that point at the email provider's keys. byo: one TXT record at smtpfast._domainkey.<domain> with a public key SMTPfast made for the domain. Set when the domain is added and never changes.
+     */
+    dkim_mode?: 'easy' | 'byo';
     verified_at: string | null;
     created_at: string;
     receiving_enabled: boolean;
@@ -1777,7 +1934,7 @@ export type DomainListItem = {
 };
 
 /**
- * POST /v1/domains returns id, domain, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.
+ * POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.
  */
 export type Domain = {
     id: string;
@@ -1824,7 +1981,11 @@ export type Domain = {
     next_auto_check_at?: string | null;
     dkim_status?: string;
     /**
-     * GET /v1/domains/{id} only. The background check of a verified domain's DKIM. failing once the DKIM CNAMEs or the email provider's DKIM status have failed every check for 3 days; a check that passes clears it. A warning only: it does not change status or stop sending.
+     * How the domain signs with DKIM. easy: three CNAME records that point at the email provider's keys. byo: one TXT record at smtpfast._domainkey.<domain> with a public key SMTPfast made for the domain. Set when the domain is added and never changes.
+     */
+    dkim_mode?: 'easy' | 'byo';
+    /**
+     * GET /v1/domains/{id} only. The background check of a verified domain's DKIM. failing once the DKIM records or the email provider's DKIM status have failed every check for 3 days; a check that passes clears it. A warning only: it does not change status or stop sending.
      */
     dkim_health?: {
         status?: 'ok' | 'failing';
@@ -1837,6 +1998,26 @@ export type Domain = {
          */
         failed_checks?: number;
     };
+    /**
+     * GET /v1/domains/{id} only. A second DKIM key SMTPfast holds for an easy domain, so mail can keep its DKIM signature if sending moves to a standby. Publish its TXT record once; the domain keeps signing with the easy DKIM records today. Null when it is not offered (byo domains, or not available to the team yet).
+     */
+    failover_dkim?: {
+        /**
+         * pending_verification: the domain is not verified yet, so there is no key. record_missing: add the record. ready: the record is live.
+         */
+        status?: 'pending_verification' | 'record_missing' | 'ready';
+        record?: {
+            type?: string;
+            name?: string;
+            /**
+             * Longer than 255 characters: most DNS providers split it into strings themselves
+             */
+            value?: string;
+            live_check?: 'match' | 'mismatch' | 'missing';
+            actual_value?: string | null;
+        } | null;
+        checked_at?: string | null;
+    } | null;
     spf_status?: string;
     dmarc_status?: string;
     mail_from_status?: string;
@@ -1846,7 +2027,7 @@ export type Domain = {
      */
     feedback_forwarding?: boolean;
     verified_at?: string | null;
-    region?: string;
+    region: string;
     /**
      * The DNS provider found from the NS records
      */
@@ -1884,7 +2065,7 @@ export type DnsRecord = {
      */
     status?: string;
     /**
-     * DKIM authentication, SPF authorization, DMARC policy, MAIL FROM bounce delivery, MAIL FROM SPF or Inbound mail
+     * DKIM authentication, SPF authorization, DMARC policy, MAIL FROM bounce delivery, MAIL FROM SPF or Inbound mail. DKIM is three CNAME records, or one TXT record (p=<public key>) when dkim_mode is byo.
      */
     purpose?: string;
     category?: 'verification' | 'sending' | 'receiving';
@@ -2045,6 +2226,10 @@ export type ApiKey = {
     created_at: string;
     last_used_at?: string | null;
     revoked_at?: string | null;
+    /**
+     * Set while the key is switched off without being revoked (a suspended agent); requests with it are refused until it is turned back on.
+     */
+    disabled_at?: string | null;
     /**
      * Set for connected-app keys, which rotate.
      */
@@ -2394,6 +2579,39 @@ export type Error = {
  */
 export type AudienceMeta = {
     [key: string]: unknown;
+};
+
+export type ContactBatchItem = {
+    id: string;
+    email: string;
+    first_name?: string | null;
+    last_name?: string | null;
+    created_at: string;
+    unsubscribed: boolean;
+    /**
+     * The address is on a known throwaway-mailbox domain (set when the contact is created).
+     */
+    disposable: boolean;
+    /**
+     * The address is on the suppression list
+     */
+    suppressed: boolean;
+    /**
+     * The manual segments the contact is in. Lists and GET /v1/contacts/{id} return it.
+     */
+    segments?: Array<{
+        id: string;
+        name: string;
+        color: string | null;
+    }>;
+    /**
+     * true when this request added the contact, false when it already existed
+     */
+    created: boolean;
+    /**
+     * true when on_conflict skip left an existing contact unchanged
+     */
+    skipped: boolean;
 };
 
 export type LinkDomainError = {
@@ -2846,19 +3064,181 @@ export type ContactEvent = {
 
 export type AutomationStep = {
     key: string;
-    type: 'trigger' | 'send_email' | 'delay' | 'wait_until' | 'condition' | 'add_to_segment' | 'remove_from_segment';
     /**
-     * Depends on type; see the automations guide.
+     * wait_for_event (Resend) is accepted and stored as wait_for.
      */
-    config: {
+    type: 'trigger' | 'send_email' | 'delay' | 'wait_until' | 'wait_for' | 'condition' | 'add_to_segment' | 'remove_from_segment';
+    /**
+     * Depends on type: the trigger, send_email, delay, wait_until, wait_for, condition and segment configs below. See /docs/automations.
+     */
+    config: AutomationTriggerConfig | AutomationSendEmailConfig | AutomationDelayConfig | AutomationWaitUntilConfig | AutomationWaitForConfig | AutomationCondition | AutomationSegmentConfig;
+};
+
+/**
+ * type trigger. One of the trigger types and what it points at; Resend's { event_name } alone means an event trigger.
+ */
+export type AutomationTriggerConfig = {
+    type?: 'form_confirmed' | 'segment_added' | 'topic_subscribed' | 'contact_created' | 'event' | 'date_property' | 'manual';
+    /**
+     * form_confirmed: the signup form
+     */
+    form_id?: string;
+    /**
+     * segment_added: the segment
+     */
+    segment_id?: string;
+    /**
+     * topic_subscribed: the topic
+     */
+    topic_id?: string;
+    /**
+     * event: the event name (a-z, 0-9 and _ . : -, at most 64); a draft may leave it empty
+     */
+    event_name?: string;
+    /**
+     * date_property: the contact property holding the date (YYYY-MM-DD, or MM-DD for yearly)
+     */
+    property?: string;
+    /**
+     * date_property
+     */
+    recurrence?: 'yearly' | 'once';
+    /**
+     * date_property: days after the date; negative is before
+     */
+    offset_days?: number;
+    /**
+     * date_property: local time HH:MM in the contact's time zone, else the team's
+     */
+    time?: string;
+    filter?: AutomationCondition;
+};
+
+/**
+ * type send_email. The body (markdown or html, and text when sent) must contain {{unsubscribe_url}}.
+ */
+export type AutomationSendEmailConfig = {
+    subject: string;
+    preview_text?: string;
+    markdown?: string;
+    html?: string;
+    text?: string;
+    /**
+     * Overrides settings.from: an address or Name <address> on a verified domain
+     */
+    from?: string;
+    reply_to?: string;
+    /**
+     * Overrides settings.topic_id
+     */
+    topic_id?: string;
+    /**
+     * Skip the email when the run reaches it later than this
+     */
+    max_late_hours?: number;
+};
+
+/**
+ * type delay: 1 minute to 90 days.
+ */
+export type AutomationDelayConfig = {
+    /**
+     * Such as 30 minutes, 2 hours or 3 days
+     */
+    duration: string;
+};
+
+/**
+ * type wait_until: the next such local time.
+ */
+export type AutomationWaitUntilConfig = {
+    /**
+     * HH:MM
+     */
+    time: string;
+    days?: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'>;
+    timezone?: 'contact' | 'team';
+};
+
+/**
+ * type wait_for (or Resend's wait_for_event): wait until the contact does this, or the timeout. Leaves by event_received or timeout connections.
+ */
+export type AutomationWaitForConfig = {
+    /**
+     * Defaults to event for wait_for_event
+     */
+    type?: 'event' | 'email_opened' | 'email_clicked';
+    /**
+     * event: the event name
+     */
+    event_name?: string;
+    /**
+     * email_opened, email_clicked: an email step that always runs before this one
+     */
+    step_key?: string;
+    /**
+     * email_clicked: only this link
+     */
+    url?: string;
+    /**
+     * 1 minute to 30 days
+     */
+    timeout: string;
+};
+
+/**
+ * type condition (and a trigger's filter). Leaves by condition_met and condition_not_met connections.
+ */
+export type AutomationCondition = {
+    type: 'rule' | 'and' | 'or' | 'in_segment' | 'subscribed_to_topic' | 'email_opened' | 'email_clicked' | 'event_since_entry';
+    /**
+     * rule: contact.<property>, or event.<property> on an event trigger
+     */
+    field?: string;
+    operator?: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'starts_with' | 'ends_with' | 'exists' | 'not_exists' | 'is_empty';
+    /**
+     * rule: a string, number or boolean
+     */
+    value?: string | number | boolean | null;
+    /**
+     * and, or: conditions, not nested
+     */
+    rules?: Array<{
         [key: string]: unknown;
-    };
+    }>;
+    /**
+     * in_segment
+     */
+    segment_id?: string;
+    /**
+     * subscribed_to_topic
+     */
+    topic_id?: string;
+    /**
+     * email_opened, email_clicked: an email step that always runs before this one
+     */
+    step_key?: string;
+    /**
+     * email_clicked: only this link
+     */
+    url?: string;
+    /**
+     * event_since_entry
+     */
+    event_name?: string;
+};
+
+/**
+ * type add_to_segment or remove_from_segment.
+ */
+export type AutomationSegmentConfig = {
+    segment_id: string;
 };
 
 export type AutomationConnection = {
     from: string;
     to: string;
-    type?: 'default' | 'condition_met' | 'condition_not_met';
+    type?: 'default' | 'condition_met' | 'condition_not_met' | 'event_received' | 'timeout';
 };
 
 export type AutomationSummary = {
@@ -2872,7 +3252,7 @@ export type AutomationSummary = {
     paused_at?: string | null;
     has_unpublished_changes: boolean;
     /**
-     * The published trigger
+     * The published trigger, or the draft's before the first publish
      */
     trigger: {
         type?: string;
@@ -2902,7 +3282,7 @@ export type Automation = {
     paused_at?: string | null;
     has_unpublished_changes: boolean;
     /**
-     * The published trigger
+     * The published trigger, or the draft's before the first publish
      */
     trigger: {
         type?: string;
@@ -2980,10 +3360,13 @@ export type AutomationRun = {
     version: number | null;
     status: 'running' | 'completed' | 'exited' | 'failed';
     exit_reason: string | null;
+    /**
+     * Null once the contact was deleted; the run stays, with exit_reason contact_deleted.
+     */
     contact: {
         id: string;
         email: string;
-    };
+    } | null;
     /**
      * The step the run is at
      */
@@ -3023,6 +3406,14 @@ export type AutomationMetrics = {
     exit_reasons: {
         [key: string]: number;
     };
+    /**
+     * Contacts waiting to enter now: triggered while the hourly entry limit was used up. They enter in order as the limit allows, for as long as the automation is active.
+     */
+    waiting_to_enter?: number;
+    /**
+     * New runs the automation may start per hour (the plan's hourly send limit, a quarter of it in a new account's first week).
+     */
+    entry_limit_per_hour?: number;
     steps: Array<{
         key?: string;
         sent?: number;
@@ -3100,6 +3491,318 @@ export type EmailValidationList = {
     credits_used: number;
 };
 
+export type DeliverabilityProvider = {
+    provider: 'all' | 'gmail' | 'outlook' | 'yahoo' | 'apple' | 'other';
+    label: string;
+    sent: number;
+    delivered: number;
+    opened: number;
+    clicked: number;
+    /**
+     * Permanent bounces
+     */
+    hard_bounced: number;
+    /**
+     * Transient bounces
+     */
+    soft_bounced: number;
+    complained: number;
+    /**
+     * Percentages with two decimals, as SES computes them. delivery, hard_bounce and soft_bounce are over sent; open and click over deliveries with SES open or click tracking; complaint over deliveries to providers that report complaints to SES.
+     */
+    rates: {
+        delivery: number;
+        open: number;
+        click: number;
+        hard_bounce: number;
+        soft_bounce: number;
+        complaint: number;
+    };
+};
+
+export type Deliverability = {
+    object: string;
+    days: 7 | 30 | 60;
+    /**
+     * When the numbers were read from SES; they are kept for an hour
+     */
+    generated_at: string;
+    /**
+     * False until your team has sent its first email; window is null until then
+     */
+    tenant_ready: boolean;
+    window: {
+        days: number;
+        from: string;
+        to: string;
+        totals: DeliverabilityProvider;
+        providers: Array<DeliverabilityProvider>;
+    } | null;
+    recommendations: Array<{
+        domain: string;
+        domain_id: string;
+        /**
+         * DKIM, SPF, DMARC, BIMI, BOUNCE, COMPLAINT, FEEDBACK_3P or IP_LISTING
+         */
+        type: string;
+        impact: 'high' | 'low' | null;
+        status: 'open' | 'fixed';
+        title: string;
+        fix: string;
+        /**
+         * What Amazon SES says, as SES wrote it
+         */
+        details: string | null;
+        /**
+         * The record to publish, when we can give it in full
+         */
+        dns_record: {
+            type: string;
+            name: string;
+            value: string;
+        } | null;
+        /**
+         * Where to fix it in the dashboard
+         */
+        link: string;
+        created_at: string | null;
+        updated_at: string | null;
+    }>;
+};
+
+export type DeliverabilityReportTotals = {
+    /**
+     * Handed to SES in the month: sent, delivered, opened, clicked, bounced or complained.
+     */
+    sent: number;
+    /**
+     * Accepted by the receiving server, complained included.
+     */
+    delivered: number;
+    /**
+     * Every bounce, hard plus soft.
+     */
+    bounced: number;
+    hard_bounced: number;
+    soft_bounced: number;
+    complained: number;
+    /**
+     * Opened at least once, of the emails delivered with open tracking.
+     */
+    opened: number;
+    /**
+     * Clicked at least once, of the emails delivered.
+     */
+    clicked: number;
+    /**
+     * delivered / (delivered + bounced).
+     */
+    delivery_rate: number | null;
+    /**
+     * hard_bounced / (delivered + bounced): hard bounces only, as SES counts them.
+     */
+    bounce_rate: number | null;
+    /**
+     * soft_bounced / (delivered + bounced). Not part of bounce_rate.
+     */
+    soft_bounce_rate: number | null;
+    /**
+     * complained / delivered.
+     */
+    complaint_rate: number | null;
+    /**
+     * opened / delivered with open tracking.
+     */
+    open_rate: number | null;
+    /**
+     * clicked / delivered.
+     */
+    click_rate: number | null;
+};
+
+export type DeliverabilityReport = {
+    object: string;
+    month: string;
+    from: string;
+    /**
+     * The start of the next month
+     */
+    to: string;
+    /**
+     * False while the month is still running
+     */
+    complete: boolean;
+    generated_at: string;
+    totals: DeliverabilityReportTotals;
+    previous: {
+        month: string;
+        totals: DeliverabilityReportTotals;
+    };
+    /**
+     * This month against the previous one. Null when either month has nothing to compare.
+     */
+    change: {
+        /**
+         * Percent change in sent.
+         */
+        sent: number | null;
+        /**
+         * Change in percentage points.
+         */
+        bounce_rate: number | null;
+        /**
+         * Change in percentage points.
+         */
+        complaint_rate: number | null;
+    };
+    providers: Array<MailboxProviderMetrics>;
+    /**
+     * Sent emails counted as other only because their domain was not classified yet
+     */
+    providers_unclassified: number;
+    /**
+     * Busiest first, at most 100
+     */
+    domains: Array<{
+        /**
+         * Null for email sent without one of your domains
+         */
+        domain_id: string | null;
+        domain: string | null;
+        /**
+         * Handed to SES in the month: sent, delivered, opened, clicked, bounced or complained.
+         */
+        sent: number;
+        /**
+         * Accepted by the receiving server, complained included.
+         */
+        delivered: number;
+        /**
+         * Every bounce, hard plus soft.
+         */
+        bounced: number;
+        hard_bounced: number;
+        soft_bounced: number;
+        complained: number;
+        /**
+         * Opened at least once, of the emails delivered with open tracking.
+         */
+        opened: number;
+        /**
+         * Clicked at least once, of the emails delivered.
+         */
+        clicked: number;
+        /**
+         * delivered / (delivered + bounced).
+         */
+        delivery_rate: number | null;
+        /**
+         * hard_bounced / (delivered + bounced): hard bounces only, as SES counts them.
+         */
+        bounce_rate: number | null;
+        /**
+         * soft_bounced / (delivered + bounced). Not part of bounce_rate.
+         */
+        soft_bounce_rate: number | null;
+        /**
+         * complained / delivered.
+         */
+        complaint_rate: number | null;
+        /**
+         * opened / delivered with open tracking.
+         */
+        open_rate: number | null;
+        /**
+         * clicked / delivered.
+         */
+        click_rate: number | null;
+    }>;
+    /**
+     * Domains left out past the first 100; they still count in the totals
+     */
+    domains_omitted: number;
+    /**
+     * The month's bounced emails by the SES subtype of each one's latest bounce, most first, at most 10
+     */
+    bounce_reasons: Array<{
+        kind: 'hard' | 'soft';
+        /**
+         * The SES bounce subtype
+         */
+        reason: string;
+        label: string;
+        count: number;
+        /**
+         * Percent of the bounces listed
+         */
+        share: number;
+    }>;
+    /**
+     * Amazon SES Virtual Deliverability Manager's numbers for the month, by provider. Only when deliverability insights are on for the team and SES has data for the month.
+     */
+    vdm?: {
+        source: string;
+        totals: DeliverabilityProvider;
+        providers: Array<DeliverabilityProvider>;
+    };
+};
+
+export type Agent = {
+    object: string;
+    id: string;
+    name: string;
+    status: 'active' | 'suspended';
+    /**
+     * null when the inbox was deleted
+     */
+    address: string | null;
+    inbox_id: string | null;
+    api_key_id: string | null;
+    api_key_prefix: string | null;
+    /**
+     * disabled while the agent is suspended; revoked or missing until the key is rotated
+     */
+    key_status: 'active' | 'disabled' | 'revoked' | 'missing';
+    scopes: Array<string>;
+    send_limit_per_hour: number | null;
+    send_limit_per_day: number | null;
+    allowed_recipients: Array<string> | null;
+    mcp_confirmations: boolean;
+    last_used_at: string | null;
+    created_at: string;
+    updated_at: string;
+};
+
+export type AgentCreated = {
+    object: string;
+    id: string;
+    name: string;
+    status: 'active' | 'suspended';
+    /**
+     * null when the inbox was deleted
+     */
+    address: string | null;
+    inbox_id: string | null;
+    api_key_id: string | null;
+    api_key_prefix: string | null;
+    /**
+     * disabled while the agent is suspended; revoked or missing until the key is rotated
+     */
+    key_status: 'active' | 'disabled' | 'revoked' | 'missing';
+    scopes: Array<string>;
+    send_limit_per_hour: number | null;
+    send_limit_per_day: number | null;
+    allowed_recipients: Array<string> | null;
+    mcp_confirmations: boolean;
+    last_used_at: string | null;
+    created_at: string;
+    updated_at: string;
+    /**
+     * The agent's API key. Shown once; store it securely.
+     */
+    api_key: string;
+};
+
 export type TemplateVariableWritable = {
     /**
      * Use it in the content as {{{KEY}}}. Letters, digits and underscores. FIRST_NAME, LAST_NAME, EMAIL, UNSUBSCRIBE_URL, RESEND_UNSUBSCRIBE_URL, contact and this are reserved.
@@ -3122,7 +3825,7 @@ export type CreateTemplateRequestWritable = {
      */
     alias?: string | null;
     /**
-     * Default sender, e.g. "Acme <orders@acme.com>". A send can override it.
+     * Default sender, e.g. "Acme <orders@yourapp.com>". A send can override it.
      */
     from?: string | null;
     /**
@@ -3166,7 +3869,7 @@ export type UpdateTemplateRequestWritable = {
      */
     alias?: string | null;
     /**
-     * Default sender, e.g. "Acme <orders@acme.com>". A send can override it.
+     * Default sender, e.g. "Acme <orders@yourapp.com>". A send can override it.
      */
     from?: string | null;
     /**
@@ -3240,6 +3943,65 @@ export type TemplateWritable = {
      */
     category?: string | null;
 };
+
+export type SubmitFeedbackData = {
+    body: {
+        /**
+         * What went wrong and what you expected. Must contain non-whitespace text.
+         */
+        message: string;
+        /**
+         * Optional context, at most 8192 UTF-8 bytes when serialized as JSON.
+         */
+        metadata?: {
+            [key: string]: unknown;
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/feedback';
+};
+
+export type SubmitFeedbackErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type SubmitFeedbackError = SubmitFeedbackErrors[keyof SubmitFeedbackErrors];
+
+export type SubmitFeedbackResponses = {
+    /**
+     * Feedback saved
+     */
+    200: {
+        object: 'feedback';
+        id: string;
+    };
+};
+
+export type SubmitFeedbackResponse = SubmitFeedbackResponses[keyof SubmitFeedbackResponses];
 
 export type ListLogsData = {
     body?: never;
@@ -6312,6 +7074,384 @@ export type SendInboxDraftResponses = {
 
 export type SendInboxDraftResponse = SendInboxDraftResponses[keyof SendInboxDraftResponses];
 
+export type ListAgentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1 to 100, default 20
+         */
+        limit?: number;
+        /**
+         * Return agents older than this agent id
+         */
+        after?: string;
+        /**
+         * Return agents newer than this agent id
+         */
+        before?: string;
+    };
+    url: '/v1/agents';
+};
+
+export type ListAgentsErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListAgentsError = ListAgentsErrors[keyof ListAgentsErrors];
+
+export type ListAgentsResponses = {
+    /**
+     * The agents
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<Agent>;
+    };
+};
+
+export type ListAgentsResponse = ListAgentsResponses[keyof ListAgentsResponses];
+
+export type CreateAgentData = {
+    body: {
+        name: string;
+        /**
+         * A full address, or a local part such as support-agent for the team's one receiving domain
+         */
+        address: string;
+        /**
+         * The name recipients see on mail the agent sends
+         */
+        from_name?: string | null;
+        /**
+         * The agent key's scopes. Defaults to email:send and inbound:read.
+         */
+        scopes?: Array<'email:send' | 'email:read' | 'domain:read' | 'inbound:read' | 'inbound:delete'>;
+        /**
+         * Emails the agent's key may send per hour. null: no key limit (the plan limits still apply).
+         */
+        send_limit_per_hour?: number | null;
+        /**
+         * Emails the agent's key may send per day. null: no key limit (the plan limits still apply).
+         */
+        send_limit_per_day?: number | null;
+        /**
+         * Addresses and @domain entries the agent may send to. null: anyone.
+         */
+        allowed_recipients?: Array<string> | null;
+        /**
+         * Not in Resend. Ask before broadcasts and bulk deletes: over MCP, a client that supports form elicitation (protocol 2026-07-28) asks the user to confirm send_broadcast, delete_domain and delete_contacts for 10 or more contacts. false: these tools run without asking, as for clients without elicitation; use it for agents that run unattended (claude -p, the Claude Agent SDK, scheduled runs) and would cancel every confirmation. Calls to the REST API are never asked. On a connected app it applies to every token of the connection. Defaults to true.
+         */
+        mcp_confirmations?: boolean;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/agents';
+};
+
+export type CreateAgentErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type CreateAgentError = CreateAgentErrors[keyof CreateAgentErrors];
+
+export type CreateAgentResponses = {
+    /**
+     * The agent, with its API key once
+     */
+    201: AgentCreated;
+};
+
+export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
+
+export type DeleteAgentData = {
+    body?: never;
+    path: {
+        /**
+         * The agent ID
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * true deletes the inbox with its threads and drafts too. Default false.
+         */
+        delete_inbox?: boolean;
+    };
+    url: '/v1/agents/{id}';
+};
+
+export type DeleteAgentErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type DeleteAgentError = DeleteAgentErrors[keyof DeleteAgentErrors];
+
+export type DeleteAgentResponses = {
+    /**
+     * The agent was deleted
+     */
+    200: {
+        object: string;
+        id: string;
+        deleted: boolean;
+        inbox_deleted: boolean;
+    };
+};
+
+export type DeleteAgentResponse = DeleteAgentResponses[keyof DeleteAgentResponses];
+
+export type GetAgentData = {
+    body?: never;
+    path: {
+        /**
+         * The agent ID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}';
+};
+
+export type GetAgentErrors = {
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetAgentError = GetAgentErrors[keyof GetAgentErrors];
+
+export type GetAgentResponses = {
+    /**
+     * The agent
+     */
+    200: Agent;
+};
+
+export type GetAgentResponse = GetAgentResponses[keyof GetAgentResponses];
+
+export type UpdateAgentData = {
+    body: {
+        name?: string;
+        status?: 'active' | 'suspended';
+        /**
+         * Emails the agent's key may send per hour. null: no key limit (the plan limits still apply).
+         */
+        send_limit_per_hour?: number | null;
+        /**
+         * Emails the agent's key may send per day. null: no key limit (the plan limits still apply).
+         */
+        send_limit_per_day?: number | null;
+        /**
+         * Addresses and @domain entries the agent may send to. null: anyone.
+         */
+        allowed_recipients?: Array<string> | null;
+        /**
+         * Not in Resend. Ask before broadcasts and bulk deletes: over MCP, a client that supports form elicitation (protocol 2026-07-28) asks the user to confirm send_broadcast, delete_domain and delete_contacts for 10 or more contacts. false: these tools run without asking, as for clients without elicitation; use it for agents that run unattended (claude -p, the Claude Agent SDK, scheduled runs) and would cancel every confirmation. Calls to the REST API are never asked. On a connected app it applies to every token of the connection. Defaults to true.
+         */
+        mcp_confirmations?: boolean;
+    };
+    path: {
+        /**
+         * The agent ID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}';
+};
+
+export type UpdateAgentErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type UpdateAgentError = UpdateAgentErrors[keyof UpdateAgentErrors];
+
+export type UpdateAgentResponses = {
+    /**
+     * The updated agent
+     */
+    200: Agent;
+};
+
+export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
+
+export type RotateAgentKeyData = {
+    body?: never;
+    path: {
+        /**
+         * The agent ID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}/rotate-key';
+};
+
+export type RotateAgentKeyErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type RotateAgentKeyError = RotateAgentKeyErrors[keyof RotateAgentKeyErrors];
+
+export type RotateAgentKeyResponses = {
+    /**
+     * The agent, with its new API key once
+     */
+    200: AgentCreated;
+};
+
+export type RotateAgentKeyResponse = RotateAgentKeyResponses[keyof RotateAgentKeyResponses];
+
 export type ListContactPropertiesData = {
     body?: never;
     path?: never;
@@ -6620,7 +7760,7 @@ export type CreateContactError = CreateContactErrors[keyof CreateContactErrors];
 
 export type CreateContactResponses = {
     /**
-     * Contact created. The bulk form returns the created and updated contacts as a list.
+     * Contact created. The bulk form returns the created, updated and skipped contacts as a list.
      */
     201: ContactCreated | ContactBatchCreated;
 };
@@ -6788,6 +7928,10 @@ export type DeleteSegmentErrors = {
      * Resource not found
      */
     404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
     /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */
@@ -7143,6 +8287,10 @@ export type GetCapabilitiesResponses = {
         scopes: Array<string>;
         team_id: string | null;
         team_sending_status: string | null;
+        /**
+         * True while the team's sending is paused for a review: new sends answer 403 and queued mail waits until it resumes.
+         */
+        team_sending_paused?: boolean;
         account: {
             /**
              * The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
@@ -7404,9 +8552,14 @@ export type CreateActivationCheckoutErrors = {
      */
     404: Error;
     /**
-     * Conflict - the resource already exists or changed meanwhile
+     * Checkout cannot start for this account or team
      */
-    409: Error;
+    409: {
+        error: string;
+        code?: string;
+        retry?: boolean;
+        hasSubscription?: boolean;
+    };
     /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */
@@ -9225,6 +10378,77 @@ export type ArchiveAutomationResponses = {
 
 export type ArchiveAutomationResponse = ArchiveAutomationResponses[keyof ArchiveAutomationResponses];
 
+export type SendAutomationStepTestData = {
+    body: {
+        /**
+         * A team member's address
+         */
+        to: string;
+    };
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+        /**
+         * The step key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/steps/{key}/test';
+};
+
+export type SendAutomationStepTestErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type SendAutomationStepTestError = SendAutomationStepTestErrors[keyof SendAutomationStepTestErrors];
+
+export type SendAutomationStepTestResponses = {
+    /**
+     * The test email was queued
+     */
+    200: {
+        object: string;
+        id: string;
+        status: string;
+    };
+};
+
+export type SendAutomationStepTestResponse = SendAutomationStepTestResponses[keyof SendAutomationStepTestResponses];
+
 export type GetAutomationMetricsData = {
     body?: never;
     path: {
@@ -10925,6 +12149,14 @@ export type AddDomainErrors = {
      */
     409: Error;
     /**
+     * The region is unavailable. Choose a region from allowed_regions.
+     */
+    422: {
+        error: string;
+        code: 'region_not_available';
+        allowed_regions: Array<string>;
+    };
+    /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */
     429: Error;
@@ -11082,6 +12314,13 @@ export type UpdateDomainReceivingErrors = {
      * Conflict - the resource already exists or changed meanwhile
      */
     409: Error;
+    /**
+     * Inbound email is unavailable in the domain's region
+     */
+    422: {
+        error: string;
+        code: 'inbound_region_not_available';
+    };
     /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */
@@ -13154,6 +14393,10 @@ export type DeleteSignupFormErrors = {
      */
     404: Error;
     /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
      * Rate limit exceeded - retry after the period indicated in the Retry-After header
      */
     429: Error;
@@ -13270,6 +14513,66 @@ export type UpdateSignupFormResponses = {
 
 export type UpdateSignupFormResponse = UpdateSignupFormResponses[keyof UpdateSignupFormResponses];
 
+export type ListFormSubmissionsData = {
+    body?: never;
+    path: {
+        /**
+         * The signup form ID
+         */
+        id: string;
+    };
+    query?: {
+        limit?: number;
+        /**
+         * The last submission ID from the previous page.
+         */
+        after?: string;
+    };
+    url: '/v1/forms/{id}/submissions';
+};
+
+export type ListFormSubmissionsErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListFormSubmissionsError = ListFormSubmissionsErrors[keyof ListFormSubmissionsErrors];
+
+export type ListFormSubmissionsResponses = {
+    /**
+     * A page of submissions
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<FormSubmission>;
+    };
+};
+
+export type ListFormSubmissionsResponse = ListFormSubmissionsResponses[keyof ListFormSubmissionsResponses];
+
 export type ListPendingSignupsData = {
     body?: never;
     path: {
@@ -13375,6 +14678,7 @@ export type ApproveAllPendingSignupsResponses = {
         remaining: number;
         skipped_undeliverable: number;
         skipped_tor: number;
+        skipped_held: number;
     };
 };
 
@@ -13536,3 +14840,111 @@ export type GetAnalyticsResponses = {
 };
 
 export type GetAnalyticsResponse = GetAnalyticsResponses[keyof GetAnalyticsResponses];
+
+export type GetDeliverabilityData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The window: the last 7, 30 or 60 days, ending at the current hour (UTC). SES keeps 60 days of these metrics.
+         */
+        days?: 7 | 30 | 60;
+    };
+    url: '/v1/deliverability';
+};
+
+export type GetDeliverabilityErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+    /**
+     * Amazon SES could not answer - retry after the Retry-After header
+     */
+    503: Error;
+};
+
+export type GetDeliverabilityError = GetDeliverabilityErrors[keyof GetDeliverabilityErrors];
+
+export type GetDeliverabilityResponses = {
+    /**
+     * Deliverability insights
+     */
+    200: Deliverability;
+};
+
+export type GetDeliverabilityResponse = GetDeliverabilityResponses[keyof GetDeliverabilityResponses];
+
+export type GetDeliverabilityReportData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The month as YYYY-MM, within the last 12 months (the current month counts so far). Defaults to the last whole month.
+         */
+        month?: string;
+        /**
+         * json (default) or csv.
+         */
+        format?: 'json' | 'csv';
+    };
+    url: '/v1/reports/deliverability';
+};
+
+export type GetDeliverabilityReportErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified or insufficient permissions
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetDeliverabilityReportError = GetDeliverabilityReportErrors[keyof GetDeliverabilityReportErrors];
+
+export type GetDeliverabilityReportResponses = {
+    /**
+     * The report
+     */
+    200: DeliverabilityReport;
+};
+
+export type GetDeliverabilityReportResponse = GetDeliverabilityReportResponses[keyof GetDeliverabilityReportResponses];
