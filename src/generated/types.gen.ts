@@ -477,11 +477,11 @@ export type SendEmailRequest = {
      */
     topic_id?: string | null;
     /**
-     * Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the account's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track="off" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.
+     * Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the sending domain's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track="off" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.
      */
     track_clicks?: boolean;
     /**
-     * Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the account's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.
+     * Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the sending domain's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.
      */
     track_opens?: boolean;
     /**
@@ -784,7 +784,7 @@ export type ContactList = {
      */
     contact_limit_base?: number;
     /**
-     * The team's own plan: free, starter, growth or scale.
+     * The team's own plan: free, starter, growth, scale, scale_500k or scale_1m.
      */
     tier?: string;
 };
@@ -934,7 +934,7 @@ export type SegmentList = {
     total: number;
     segment_limit: number;
     /**
-     * The plan: free, starter, growth or scale.
+     * The plan: free, starter, growth, scale, scale_500k or scale_1m.
      */
     tier?: string;
 };
@@ -1897,9 +1897,21 @@ export type AddDomainRequest = {
      */
     domain: string;
     /**
-     * Where we send from and store mail for this domain. Choose eu-west-2 (London, the default) or eu-central-1 (Frankfurt, if available to your team). You cannot change it later.
+     * Where we send from and store mail for this domain. Availability depends on your account. An unavailable region returns HTTP 422 with code region_not_available and the list of allowed_regions. You cannot change the region later.
      */
-    region?: 'eu-west-2' | 'eu-central-1';
+    region?: 'eu-west-2' | 'eu-central-1' | 'us-east-1' | 'ap-northeast-1';
+    /**
+     * Add an open pixel to emails from this domain. On for new domains.
+     */
+    open_tracking?: boolean;
+    /**
+     * Rewrite links to record clicks. On for new domains.
+     */
+    click_tracking?: boolean;
+    /**
+     * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+     */
+    transactional_tracking?: boolean;
 };
 
 /**
@@ -1926,6 +1938,18 @@ export type DomainListItem = {
     dkim_mode?: 'easy' | 'byo';
     verified_at: string | null;
     created_at: string;
+    /**
+     * Add an open pixel to emails from this domain. On for new domains.
+     */
+    open_tracking: boolean;
+    /**
+     * Rewrite links to record clicks. On for new domains.
+     */
+    click_tracking: boolean;
+    /**
+     * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+     */
+    transactional_tracking: boolean;
     receiving_enabled: boolean;
     /**
      * disabled, pending, active or failed
@@ -1934,7 +1958,7 @@ export type DomainListItem = {
 };
 
 /**
- * POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.
+ * POST /v1/domains returns id, domain, region, status, tracking settings, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.
  */
 export type Domain = {
     id: string;
@@ -2022,6 +2046,18 @@ export type Domain = {
     dmarc_status?: string;
     mail_from_status?: string;
     mail_from_domain?: string | null;
+    /**
+     * Add an open pixel to emails from this domain. On for new domains.
+     */
+    open_tracking: boolean;
+    /**
+     * Rewrite links to record clicks. On for new domains.
+     */
+    click_tracking: boolean;
+    /**
+     * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+     */
+    transactional_tracking: boolean;
     /**
      * GET /v1/domains/{id} only. True when the email provider also emails raw bounce and complaint copies to the Return-Path address. Off for new domains; change it with PATCH /v1/domains/{id}.
      */
@@ -2525,7 +2561,7 @@ export type Analytics = {
         bounced?: number;
         limit?: number;
         /**
-         * The team's plan: free, starter, growth or scale. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails.
+         * The team's plan: free, starter, growth, scale, scale_500k or scale_1m. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails.
          */
         tier?: string;
     };
@@ -2721,7 +2757,7 @@ export type LinkDomainDeleted = {
 export type Billing = {
     object: 'billing';
     /**
-     * free, starter, growth or scale
+     * free, starter, growth, scale, scale_500k or scale_1m
      */
     plan: string;
     /**
@@ -2818,7 +2854,7 @@ export type Billing = {
         };
     };
     /**
-     * The plan above this one, with its price and limits; null on the top plan
+     * The next available plan for this billing interval, with its price and limits. Null when there is no larger plan.
      */
     next_tier: {
         plan: string;
@@ -8293,7 +8329,7 @@ export type GetCapabilitiesResponses = {
         team_sending_paused?: boolean;
         account: {
             /**
-             * The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
+             * The team's plan: free, starter, growth, scale, scale_500k or scale_1m, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
              */
             tier?: string;
             /**
@@ -8526,7 +8562,7 @@ export type RedeemActivationInviteResponse = RedeemActivationInviteResponses[key
 
 export type CreateActivationCheckoutData = {
     body: {
-        plan: 'starter' | 'growth' | 'scale';
+        plan: 'starter' | 'growth' | 'scale' | 'scale_500k' | 'scale_1m';
         interval?: 'monthly' | 'yearly';
     };
     path?: never;
@@ -8988,7 +9024,7 @@ export type CreateBillingCheckoutData = {
         /**
          * The plan to move to
          */
-        plan: 'starter' | 'growth' | 'scale';
+        plan: 'starter' | 'growth' | 'scale' | 'scale_500k' | 'scale_1m';
         /**
          * Defaults to the subscription's current interval, or monthly without one. Required when the subscription is on a price with no known interval.
          */
@@ -12273,6 +12309,18 @@ export type GetDomainResponse = GetDomainResponses[keyof GetDomainResponses];
 
 export type UpdateDomainReceivingData = {
     body: {
+        /**
+         * Add an open pixel to emails from this domain. On for new domains.
+         */
+        open_tracking?: boolean;
+        /**
+         * Rewrite links to record clicks. On for new domains.
+         */
+        click_tracking?: boolean;
+        /**
+         * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+         */
+        transactional_tracking?: boolean;
         receiving_enabled?: boolean;
         /**
          * Email bounce and complaint copies to the Return-Path address. Off for new domains.
@@ -12343,11 +12391,23 @@ export type UpdateDomainReceivingError = UpdateDomainReceivingErrors[keyof Updat
 
 export type UpdateDomainReceivingResponses = {
     /**
-     * The settings that were changed
+     * All three tracking settings after a tracking change, or the receiving or feedback setting that changed.
      */
     200: {
         id?: string;
         receiving?: DomainReceiving;
+        /**
+         * Add an open pixel to emails from this domain. On for new domains.
+         */
+        open_tracking?: boolean;
+        /**
+         * Rewrite links to record clicks. On for new domains.
+         */
+        click_tracking?: boolean;
+        /**
+         * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+         */
+        transactional_tracking?: boolean;
         /**
          * Present when feedback_forwarding was sent
          */

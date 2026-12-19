@@ -9637,7 +9637,7 @@
                         "tier": {
                           "type": "string",
                           "example": "growth",
-                          "description": "The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
+                          "description": "The team's plan: free, starter, growth, scale, scale_500k or scale_1m, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
                         },
                         "plan_status": {
                           "type": "string",
@@ -10203,7 +10203,9 @@
                     "enum": [
                       "starter",
                       "growth",
-                      "scale"
+                      "scale",
+                      "scale_500k",
+                      "scale_1m"
                     ]
                   },
                   "interval": {
@@ -11211,12 +11213,12 @@
                     "plan": "scale",
                     "name": "Scale",
                     "price": {
-                      "monthly": 4900,
-                      "yearly": 49000,
+                      "monthly": 3900,
+                      "yearly": 39000,
                       "currency": "USD"
                     },
                     "limits": {
-                      "emails": 300000,
+                      "emails": 200000,
                       "contacts": 150000,
                       "segments": 200,
                       "broadcasts": 200,
@@ -11318,7 +11320,9 @@
                     "enum": [
                       "starter",
                       "growth",
-                      "scale"
+                      "scale",
+                      "scale_500k",
+                      "scale_1m"
                     ],
                     "description": "The plan to move to"
                   },
@@ -19785,7 +19789,7 @@
       "post": {
         "operationId": "addDomain",
         "summary": "Add a domain",
-        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. 400 for a webmail, free-hosting or SMTPfast domain. 409 with code domain_identity_exists when the email provider still holds the domain from an earlier setup that no account owns; support releases it. Limited to 3 per hour per team (429 with Retry-After).",
+        "description": "Register a new sending domain. Tracking defaults to on. Set open_tracking and click_tracking as in Resend, and transactional_tracking to control tracking for transactional email. Returns the DNS records that must be configured before the domain can be verified. 400 for a webmail, free-hosting or SMTPfast domain. 409 with code domain_identity_exists when the email provider still holds the domain from an earlier setup that no account owns; support releases it. Limited to 3 per hour per team (429 with Retry-After).",
         "tags": [
           "Domains"
         ],
@@ -19795,6 +19799,12 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AddDomainRequest"
+              },
+              "example": {
+                "domain": "yourapp.com",
+                "open_tracking": true,
+                "click_tracking": true,
+                "transactional_tracking": false
               }
             }
           }
@@ -19814,6 +19824,9 @@
                   "region": "eu-west-2",
                   "status": "pending",
                   "dkim_mode": "easy",
+                  "open_tracking": true,
+                  "click_tracking": true,
+                  "transactional_tracking": false,
                   "dns_records": [
                     {
                       "type": "CNAME",
@@ -20258,7 +20271,7 @@
       "patch": {
         "operationId": "updateDomainReceiving",
         "summary": "Update domain settings",
-        "description": "Change one domain setting per request: send receiving_enabled or feedback_forwarding. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. Enabling receiving returns 422 with code inbound_region_not_available if the domain's region does not support inbound email. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.",
+        "description": "Send any combination of open_tracking, click_tracking and transactional_tracking. Omitted settings stay unchanged. Send receiving_enabled or feedback_forwarding alone in a separate request. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. Enabling receiving returns 422 with code inbound_region_not_available if the domain's region does not support inbound email. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.",
         "tags": [
           "Domains",
           "Receiving"
@@ -20278,9 +20291,29 @@
           "required": true,
           "content": {
             "application/json": {
+              "example": {
+                "open_tracking": true,
+                "click_tracking": true,
+                "transactional_tracking": false
+              },
               "schema": {
                 "type": "object",
                 "properties": {
+                  "open_tracking": {
+                    "type": "boolean",
+                    "example": true,
+                    "description": "Add an open pixel to emails from this domain. On for new domains."
+                  },
+                  "click_tracking": {
+                    "type": "boolean",
+                    "example": true,
+                    "description": "Rewrite links to record clicks. On for new domains."
+                  },
+                  "transactional_tracking": {
+                    "type": "boolean",
+                    "example": false,
+                    "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
+                  },
                   "receiving_enabled": {
                     "type": "boolean"
                   },
@@ -20295,7 +20328,7 @@
         },
         "responses": {
           "200": {
-            "description": "The settings that were changed",
+            "description": "All three tracking settings after a tracking change, or the receiving or feedback setting that changed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20307,6 +20340,21 @@
                     "receiving": {
                       "$ref": "#/components/schemas/DomainReceiving"
                     },
+                    "open_tracking": {
+                      "type": "boolean",
+                      "example": true,
+                      "description": "Add an open pixel to emails from this domain. On for new domains."
+                    },
+                    "click_tracking": {
+                      "type": "boolean",
+                      "example": true,
+                      "description": "Rewrite links to record clicks. On for new domains."
+                    },
+                    "transactional_tracking": {
+                      "type": "boolean",
+                      "example": false,
+                      "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
+                    },
                     "feedback_forwarding": {
                       "type": "boolean",
                       "description": "Present when feedback_forwarding was sent"
@@ -20315,17 +20363,9 @@
                 },
                 "example": {
                   "id": "dom_xyz789",
-                  "receiving": {
-                    "enabled": true,
-                    "status": "pending",
-                    "mx_record": {
-                      "type": "MX",
-                      "priority": 10,
-                      "value": "inbound-smtp.eu-west-2.amazonaws.com"
-                    },
-                    "published_mx": [],
-                    "competing_mx": []
-                  }
+                  "open_tracking": true,
+                  "click_tracking": true,
+                  "transactional_tracking": false
                 }
               }
             }
@@ -27871,12 +27911,12 @@
           },
           "track_clicks": {
             "type": "boolean",
-            "description": "Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the account's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track=\"off\" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.",
+            "description": "Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the sending domain's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track=\"off\" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.",
             "example": false
           },
           "track_opens": {
             "type": "boolean",
-            "description": "Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the account's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.",
+            "description": "Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the sending domain's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.",
             "example": false
           },
           "html": {
@@ -28785,7 +28825,7 @@
           "tier": {
             "type": "string",
             "example": "growth",
-            "description": "The team's own plan: free, starter, growth or scale."
+            "description": "The team's own plan: free, starter, growth, scale, scale_500k or scale_1m."
           }
         }
       },
@@ -29259,7 +29299,7 @@
           "tier": {
             "type": "string",
             "example": "starter",
-            "description": "The plan: free, starter, growth or scale."
+            "description": "The plan: free, starter, growth, scale, scale_500k or scale_1m."
           }
         }
       },
@@ -31914,10 +31954,27 @@
             "type": "string",
             "enum": [
               "eu-west-2",
-              "eu-central-1"
+              "eu-central-1",
+              "us-east-1",
+              "ap-northeast-1"
             ],
             "default": "eu-west-2",
-            "description": "Where we send from and store mail for this domain. Choose eu-west-2 (London, the default) or eu-central-1 (Frankfurt, if available to your team). You cannot change it later."
+            "description": "Where we send from and store mail for this domain. Availability depends on your account. An unavailable region returns HTTP 422 with code region_not_available and the list of allowed_regions. You cannot change the region later."
+          },
+          "open_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Add an open pixel to emails from this domain. On for new domains."
+          },
+          "click_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Rewrite links to record clicks. On for new domains."
+          },
+          "transactional_tracking": {
+            "type": "boolean",
+            "example": false,
+            "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
           }
         }
       },
@@ -31935,7 +31992,10 @@
           "verified_at",
           "created_at",
           "receiving_enabled",
-          "receiving_status"
+          "receiving_status",
+          "open_tracking",
+          "click_tracking",
+          "transactional_tracking"
         ],
         "properties": {
           "id": {
@@ -31994,6 +32054,21 @@
             "format": "date-time",
             "example": "2026-04-05T12:00:00Z"
           },
+          "open_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Add an open pixel to emails from this domain. On for new domains."
+          },
+          "click_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Rewrite links to record clicks. On for new domains."
+          },
+          "transactional_tracking": {
+            "type": "boolean",
+            "example": false,
+            "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
+          },
           "receiving_enabled": {
             "type": "boolean",
             "example": false
@@ -32013,9 +32088,12 @@
           "region",
           "status",
           "dns_records",
-          "created_at"
+          "created_at",
+          "open_tracking",
+          "click_tracking",
+          "transactional_tracking"
         ],
-        "description": "POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.",
+        "description": "POST /v1/domains returns id, domain, region, status, tracking settings, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.",
         "properties": {
           "id": {
             "type": "string",
@@ -32253,6 +32331,21 @@
               "null"
             ],
             "example": "bounce.yourapp.com"
+          },
+          "open_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Add an open pixel to emails from this domain. On for new domains."
+          },
+          "click_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Rewrite links to record clicks. On for new domains."
+          },
+          "transactional_tracking": {
+            "type": "boolean",
+            "example": false,
+            "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
           },
           "feedback_forwarding": {
             "type": "boolean",
@@ -33830,7 +33923,7 @@
               "tier": {
                 "type": "string",
                 "example": "growth",
-                "description": "The team's plan: free, starter, growth or scale. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails."
+                "description": "The team's plan: free, starter, growth, scale, scale_500k or scale_1m. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails."
               }
             }
           },
@@ -34361,7 +34454,7 @@
           "plan": {
             "type": "string",
             "example": "growth",
-            "description": "free, starter, growth or scale"
+            "description": "free, starter, growth, scale, scale_500k or scale_1m"
           },
           "interval": {
             "type": [
@@ -34629,7 +34722,7 @@
               "object",
               "null"
             ],
-            "description": "The plan above this one, with its price and limits; null on the top plan",
+            "description": "The next available plan for this billing interval, with its price and limits. Null when there is no larger plan.",
             "required": [
               "plan",
               "name",
@@ -34656,11 +34749,11 @@
                 "properties": {
                   "monthly": {
                     "type": "integer",
-                    "example": 4900
+                    "example": 3900
                   },
                   "yearly": {
                     "type": "integer",
-                    "example": 49000
+                    "example": 39000
                   },
                   "currency": {
                     "type": "string",
@@ -34682,7 +34775,7 @@
                 "properties": {
                   "emails": {
                     "type": "integer",
-                    "example": 300000,
+                    "example": 200000,
                     "description": "Emails a month"
                   },
                   "contacts": {
