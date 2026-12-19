@@ -1862,7 +1862,7 @@ export const listDomains = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Add a domain
  *
- * Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. 400 for a webmail, free-hosting or SMTPfast domain. 409 with code domain_identity_exists when the email provider still holds the domain from an earlier setup that no account owns; support releases it. Limited to 3 per hour per team (429 with Retry-After).
+ * Register a new sending domain. Tracking defaults to on. Set open_tracking and click_tracking as in Resend, and transactional_tracking to control tracking for transactional email. Returns the DNS records that must be configured before the domain can be verified. 400 for a webmail, free-hosting or SMTPfast domain. 409 with code domain_identity_exists when the email provider still holds the domain from an earlier setup that no account owns; support releases it. Limited to 3 per hour per team (429 with Retry-After).
  */
 export const addDomain = <ThrowOnError extends boolean = false>(options: Options<AddDomainData, ThrowOnError>): RequestResult<AddDomainResponses, AddDomainErrors, ThrowOnError> => (options.client ?? client).post<AddDomainResponses, AddDomainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1899,7 +1899,7 @@ export const getDomain = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Update domain settings
  *
- * Change one domain setting per request: send receiving_enabled or feedback_forwarding. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. Enabling receiving returns 422 with code inbound_region_not_available if the domain's region does not support inbound email. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.
+ * Send any combination of open_tracking, click_tracking and transactional_tracking. Omitted settings stay unchanged. Send receiving_enabled or feedback_forwarding alone in a separate request. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. Enabling receiving returns 422 with code inbound_region_not_available if the domain's region does not support inbound email. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.
  */
 export const updateDomainReceiving = <ThrowOnError extends boolean = false>(options: Options<UpdateDomainReceivingData, ThrowOnError>): RequestResult<UpdateDomainReceivingResponses, UpdateDomainReceivingErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDomainReceivingResponses, UpdateDomainReceivingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
