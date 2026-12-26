@@ -17,6 +17,17 @@ export function createResources(core: Core) {
       /** Every item of list, fetching the following pages as you iterate. */
       listAll: (query?: Omit<NonNullable<T.ListLogsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListLogsResponses>>> =>
         core.paginate(sdk.listLogs, { query }, options),
+      requests: {
+        /** List API requests. `GET /v1/logs/requests` */
+        list: (query?: T.ListRequestLogsData["query"], options?: RequestOptions): Promise<Result<T.ListRequestLogsResponses>> =>
+          core.call(sdk.listRequestLogs, { query }, options),
+        /** Every item of list, fetching the following pages as you iterate. */
+        listAll: (query?: Omit<NonNullable<T.ListRequestLogsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListRequestLogsResponses>>> =>
+          core.paginate(sdk.listRequestLogs, { query }, options),
+        /** Get an API request. `GET /v1/logs/requests/{id}` */
+        get: (id: string, options?: RequestOptions): Promise<Result<T.GetRequestLogResponses>> =>
+          core.call(sdk.getRequestLog, { path: { id } }, options),
+      },
     },
     emails: {
       /** List sent emails. `GET /v1/emails` */
@@ -55,6 +66,9 @@ export function createResources(core: Core) {
       /** Validate up to 100 addresses. `POST /v1/emails/validate/batch` */
       validateBatch: (body: T.ValidateEmailBatchData["body"], options?: RequestOptions): Promise<Result<T.ValidateEmailBatchResponses>> =>
         core.call(sdk.validateEmailBatch, { body }, options, true),
+      /** Estimate the cost of a validation batch. `POST /v1/emails/validate/estimate` */
+      estimateValidation: (body: T.EstimateEmailValidationData["body"], options?: RequestOptions): Promise<Result<T.EstimateEmailValidationResponses>> =>
+        core.call(sdk.estimateEmailValidation, { body }, options),
       receiving: {
         /** List received emails. `GET /v1/emails/receiving` */
         list: (query?: T.ListReceivedEmailsData["query"], options?: RequestOptions): Promise<Result<T.ListReceivedEmailsResponses>> =>
@@ -262,6 +276,17 @@ export function createResources(core: Core) {
       /** Delete a contact. `DELETE /v1/contacts/{id}` */
       delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteContactResponses>> =>
         core.call(sdk.deleteContact, { path: { id } }, options),
+      imports: {
+        /** List contact imports. `GET /v1/contacts/imports` */
+        list: (query?: T.ListContactImportsData["query"], options?: RequestOptions): Promise<Result<T.ListContactImportsResponses>> =>
+          core.call(sdk.listContactImports, { query }, options),
+        /** Get a contact import. `GET /v1/contacts/imports/{id}` */
+        get: (id: string, options?: RequestOptions): Promise<Result<T.GetContactImportResponses>> =>
+          core.call(sdk.getContactImport, { path: { id } }, options),
+        /** Cancel a contact import. `POST /v1/contacts/imports/{id}/cancel` */
+        cancel: (id: string, options?: RequestOptions): Promise<Result<T.CancelContactImportResponses>> =>
+          core.call(sdk.cancelContactImport, { path: { id } }, options),
+      },
       segments: {
         /** List a contact's segments. `GET /v1/contacts/{id}/segments` */
         list: (id: string, options?: RequestOptions): Promise<Result<T.ListContactSegmentsResponses>> =>
@@ -298,6 +323,12 @@ export function createResources(core: Core) {
       /** Delete a segment. `DELETE /v1/segments/{id}` */
       delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteSegmentResponses>> =>
         core.call(sdk.deleteSegment, { path: { id } }, options),
+      /** Preview segment rules. `POST /v1/segments/preview` */
+      preview: (body: T.PreviewSegmentData["body"], options?: RequestOptions): Promise<Result<T.PreviewSegmentResponses>> =>
+        core.call(sdk.previewSegment, { body }, options),
+      /** Refresh a dynamic segment. `POST /v1/segments/{id}/refresh` */
+      refresh: (id: string, options?: RequestOptions): Promise<Result<T.RefreshSegmentResponses>> =>
+        core.call(sdk.refreshSegment, { path: { id } }, options),
       contacts: {
         /** List contacts in a segment. `GET /v1/segments/{id}/contacts` */
         list: (id: string, query?: T.ListSegmentContactsData["query"], options?: RequestOptions): Promise<Result<T.ListSegmentContactsResponses>> =>
@@ -350,6 +381,14 @@ export function createResources(core: Core) {
         revoke: (id: string, options?: RequestOptions): Promise<Result<T.RevokeTeamInviteResponses>> =>
           core.call(sdk.revokeTeamInvite, { path: { id } }, options),
       },
+    },
+    securityChecks: {
+      /** Get security checks. `GET /v1/security-checks` */
+      get: (options?: RequestOptions): Promise<Result<T.GetSecurityChecksResponses>> =>
+        core.call(sdk.getSecurityChecks, {}, options),
+      /** Run security checks. `POST /v1/security-checks/run` */
+      run: (options?: RequestOptions): Promise<Result<T.RunSecurityChecksResponses>> =>
+        core.call(sdk.runSecurityChecks, {}, options),
     },
     billing: {
       /** Get the plan and usage. `GET /v1/billing` */
@@ -439,9 +478,12 @@ export function createResources(core: Core) {
       /** Archive an automation. `POST /v1/automations/{id}/archive` */
       archive: (id: string, options?: RequestOptions): Promise<Result<T.ArchiveAutomationResponses>> =>
         core.call(sdk.archiveAutomation, { path: { id } }, options),
+      /** Duplicate an automation. `POST /v1/automations/{id}/duplicate` */
+      duplicate: (id: string, body?: T.DuplicateAutomationData["body"], options?: RequestOptions): Promise<Result<T.DuplicateAutomationResponses>> =>
+        core.call(sdk.duplicateAutomation, { path: { id }, body }, options),
       /** Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test` */
       sendStepTest: (id: string, key: string, body: T.SendAutomationStepTestData["body"], options?: RequestOptions): Promise<Result<T.SendAutomationStepTestResponses>> =>
-        core.call(sdk.sendAutomationStepTest, { path: { id, key }, body }, options),
+        core.call(sdk.sendAutomationStepTest, { path: { id, key }, body }, options, true),
       /** Get automation metrics. `GET /v1/automations/{id}/metrics` */
       getMetrics: (id: string, query?: T.GetAutomationMetricsData["query"], options?: RequestOptions): Promise<Result<T.GetAutomationMetricsResponses>> =>
         core.call(sdk.getAutomationMetrics, { path: { id }, query }, options),
@@ -506,8 +548,8 @@ export function createResources(core: Core) {
       listClickedLinks: (id: string, options?: RequestOptions): Promise<Result<T.ListBroadcastClickedLinksResponses>> =>
         core.call(sdk.listBroadcastClickedLinks, { path: { id } }, options),
       /** Duplicate broadcast. `POST /v1/broadcasts/{id}/duplicate` */
-      duplicate: (id: string, options?: RequestOptions): Promise<Result<T.DuplicateBroadcastResponses>> =>
-        core.call(sdk.duplicateBroadcast, { path: { id } }, options),
+      duplicate: (id: string, body?: T.DuplicateBroadcastData["body"], options?: RequestOptions): Promise<Result<T.DuplicateBroadcastResponses>> =>
+        core.call(sdk.duplicateBroadcast, { path: { id }, body }, options),
       /** Send or schedule a broadcast. `POST /v1/broadcasts/{id}/send` */
       send: (id: string, body?: T.SendBroadcastData["body"], options?: RequestOptions): Promise<Result<T.SendBroadcastResponses>> =>
         core.call(sdk.sendBroadcast, { path: { id }, body }, options),
@@ -555,6 +597,23 @@ export function createResources(core: Core) {
       duplicate: (id: string, options?: RequestOptions): Promise<Result<T.DuplicateTemplateResponses>> =>
         core.call(sdk.duplicateTemplate, { path: { id } }, options),
     },
+    templateFolders: {
+      /** List template folders. `GET /v1/template-folders` */
+      list: (options?: RequestOptions): Promise<Result<T.ListTemplateFoldersResponses>> =>
+        core.call(sdk.listTemplateFolders, {}, options),
+      /** Create a template folder. `POST /v1/template-folders` */
+      create: (body: T.CreateTemplateFolderData["body"], options?: RequestOptions): Promise<Result<T.CreateTemplateFolderResponses>> =>
+        core.call(sdk.createTemplateFolder, { body }, options),
+      /** Get a template folder. `GET /v1/template-folders/{id}` */
+      get: (id: string, options?: RequestOptions): Promise<Result<T.GetTemplateFolderResponses>> =>
+        core.call(sdk.getTemplateFolder, { path: { id } }, options),
+      /** Rename a template folder. `PATCH /v1/template-folders/{id}` */
+      update: (id: string, body: T.UpdateTemplateFolderData["body"], options?: RequestOptions): Promise<Result<T.UpdateTemplateFolderResponses>> =>
+        core.call(sdk.updateTemplateFolder, { path: { id }, body }, options),
+      /** Remove a template folder. `DELETE /v1/template-folders/{id}` */
+      delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteTemplateFolderResponses>> =>
+        core.call(sdk.deleteTemplateFolder, { path: { id } }, options),
+    },
     domains: {
       /** List domains. `GET /v1/domains` */
       list: (options?: RequestOptions): Promise<Result<T.ListDomainsResponses>> =>
@@ -586,6 +645,28 @@ export function createResources(core: Core) {
       /** Set up receiving DNS on Cloudflare in one click. `POST /v1/domains/{id}/domain-connect/cloudflare-inbound` */
       connectCloudflareInbound: (id: string, options?: RequestOptions): Promise<Result<T.StartCloudflareInboundDomainConnectResponses>> =>
         core.call(sdk.startCloudflareInboundDomainConnect, { path: { id } }, options),
+      forwardingRules: {
+        /** List forwarding rules. `GET /v1/domains/{id}/forwarding-rules` */
+        list: (id: string, options?: RequestOptions): Promise<Result<T.ListForwardingRulesResponses>> =>
+          core.call(sdk.listForwardingRules, { path: { id } }, options),
+        /** Create a forwarding rule. `POST /v1/domains/{id}/forwarding-rules` */
+        create: (id: string, body: T.CreateForwardingRuleData["body"], options?: RequestOptions): Promise<Result<T.CreateForwardingRuleResponses>> =>
+          core.call(sdk.createForwardingRule, { path: { id }, body }, options),
+        /** Get a forwarding rule. `GET /v1/domains/{id}/forwarding-rules/{rule_id}` */
+        get: (id: string, ruleId: string, options?: RequestOptions): Promise<Result<T.GetForwardingRuleResponses>> =>
+          core.call(sdk.getForwardingRule, { path: { id, rule_id: ruleId } }, options),
+        /** Update a forwarding rule. `PATCH /v1/domains/{id}/forwarding-rules/{rule_id}` */
+        update: (id: string, ruleId: string, body: T.UpdateForwardingRuleData["body"], options?: RequestOptions): Promise<Result<T.UpdateForwardingRuleResponses>> =>
+          core.call(sdk.updateForwardingRule, { path: { id, rule_id: ruleId }, body }, options),
+        /** Delete a forwarding rule. `DELETE /v1/domains/{id}/forwarding-rules/{rule_id}` */
+        delete: (id: string, ruleId: string, options?: RequestOptions): Promise<Result<T.DeleteForwardingRuleResponses>> =>
+          core.call(sdk.deleteForwardingRule, { path: { id, rule_id: ruleId } }, options),
+        resendConfirmation: {
+          /** Resend forwarding confirmation links. `POST /v1/domains/{id}/forwarding-rules/{rule_id}/resend-confirmation` */
+          resend: (id: string, ruleId: string, options?: RequestOptions): Promise<Result<T.ResendForwardingConfirmationResponses>> =>
+            core.call(sdk.resendForwardingConfirmation, { path: { id, rule_id: ruleId } }, options),
+        },
+      },
     },
     apiKeys: {
       /** List API keys. `GET /v1/api-keys` */
@@ -669,8 +750,11 @@ export function createResources(core: Core) {
           core.call(sdk.replayWebhookEvent, { path: { id, event_id: eventId } }, options),
         attempts: {
           /** List the attempts of a webhook event. `GET /v1/webhooks/{id}/events/{event_id}/attempts` */
-          list: (id: string, eventId: string, options?: RequestOptions): Promise<Result<T.ListWebhookEventAttemptsResponses>> =>
-            core.call(sdk.listWebhookEventAttempts, { path: { id, event_id: eventId } }, options),
+          list: (id: string, eventId: string, query?: T.ListWebhookEventAttemptsData["query"], options?: RequestOptions): Promise<Result<T.ListWebhookEventAttemptsResponses>> =>
+            core.call(sdk.listWebhookEventAttempts, { path: { id, event_id: eventId }, query }, options),
+          /** Every item of list, fetching the following pages as you iterate. */
+          listAll: (id: string, eventId: string, query?: Omit<NonNullable<T.ListWebhookEventAttemptsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListWebhookEventAttemptsResponses>>> =>
+            core.paginate(sdk.listWebhookEventAttempts, { path: { id, event_id: eventId }, query }, options),
         },
       },
     },
@@ -748,12 +832,47 @@ export function createResources(core: Core) {
       /** Get deliverability insights. `GET /v1/deliverability` */
       get: (query?: T.GetDeliverabilityData["query"], options?: RequestOptions): Promise<Result<T.GetDeliverabilityResponses>> =>
         core.call(sdk.getDeliverability, { query }, options),
+      placementTests: {
+        /** List inbox placement tests. `GET /v1/deliverability/placement-tests` */
+        list: (query?: T.ListPlacementTestsData["query"], options?: RequestOptions): Promise<Result<T.ListPlacementTestsResponses>> =>
+          core.call(sdk.listPlacementTests, { query }, options),
+        /** Every item of list, fetching the following pages as you iterate. */
+        listAll: (query?: Omit<NonNullable<T.ListPlacementTestsData["query"]>, "before" | "page" | "latest">, options?: RequestOptions): AsyncIterable<ItemOf<Result<T.ListPlacementTestsResponses>>> =>
+          core.paginate(sdk.listPlacementTests, { query }, options),
+        /** Run an inbox placement test. `POST /v1/deliverability/placement-tests` */
+        create: (body: T.CreatePlacementTestData["body"], options?: RequestOptions): Promise<Result<T.CreatePlacementTestResponses>> =>
+          core.call(sdk.createPlacementTest, { body }, options),
+        /** Get an inbox placement test. `GET /v1/deliverability/placement-tests/{id}` */
+        get: (id: string, options?: RequestOptions): Promise<Result<T.GetPlacementTestResponses>> =>
+          core.call(sdk.getPlacementTest, { path: { id } }, options),
+      },
     },
     reports: {
       deliverability: {
         /** Get the monthly deliverability report. `GET /v1/reports/deliverability` */
         get: (query?: T.GetDeliverabilityReportData["query"], options?: RequestOptions): Promise<Result<T.GetDeliverabilityReportResponses>> =>
           core.call(sdk.getDeliverabilityReport, { query }, options),
+      },
+    },
+    dmarc: {
+      domains: {
+        /** List DMARC monitored domains. `GET /v1/dmarc/domains` */
+        list: (options?: RequestOptions): Promise<Result<T.ListDmarcDomainsResponses>> =>
+          core.call(sdk.listDmarcDomains, {}, options),
+        /** Monitor a domain's DMARC reports. `POST /v1/dmarc/domains` */
+        create: (body: T.CreateDmarcDomainData["body"], options?: RequestOptions): Promise<Result<T.CreateDmarcDomainResponses>> =>
+          core.call(sdk.createDmarcDomain, { body }, options),
+        /** Get a DMARC monitored domain. `GET /v1/dmarc/domains/{id}` */
+        get: (id: string, options?: RequestOptions): Promise<Result<T.GetDmarcDomainResponses>> =>
+          core.call(sdk.getDmarcDomain, { path: { id } }, options),
+        /** Stop monitoring a domain. `DELETE /v1/dmarc/domains/{id}` */
+        delete: (id: string, options?: RequestOptions): Promise<Result<T.DeleteDmarcDomainResponses>> =>
+          core.call(sdk.deleteDmarcDomain, { path: { id } }, options),
+        sources: {
+          /** List who sends as a domain. `GET /v1/dmarc/domains/{id}/sources` */
+          list: (id: string, query?: T.ListDmarcDomainSourcesData["query"], options?: RequestOptions): Promise<Result<T.ListDmarcDomainSourcesResponses>> =>
+            core.call(sdk.listDmarcDomainSources, { path: { id }, query }, options),
+        },
       },
     },
   };
