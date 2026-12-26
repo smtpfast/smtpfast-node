@@ -428,7 +428,7 @@ export type SendEmailRequest = {
         inline?: boolean;
     }>;
     /**
-     * Sender email address (must belong to a verified domain)
+     * Sender on a verified domain. For POST /v1/emails only, teams with the test sender enabled can use onboarding@test.smtpfa.st for verified team addresses only (including Cc, Bcc and reply_to). No attachments, custom routing headers or tracking. Limits per UTC day are 10 recipients per team and 500 platform-wide.
      */
     from?: string;
     /**
@@ -459,13 +459,13 @@ export type SendEmailRequest = {
         value: string;
     }>;
     /**
-     * Custom headers, e.g. X-Entity-Ref-ID
+     * Custom headers, e.g. X-Entity-Ref-ID. Names are case-insensitive: two keys that differ only in letter case (OTP-Token and otp-token) are a 400. One-time-code emails can pass OTP-Token (https://datatracker.ietf.org/doc/draft-goto-otp-token/); no mail client reads it yet.
      */
     headers?: {
         [key: string]: string;
     };
     /**
-     * Send later, up to 30 days ahead (ISO 8601)
+     * Send later, up to 30 days ahead. ISO 8601 (2026-08-05T11:52:01Z) or plain English, as at Resend: "in 2 hours", "in 30 minutes", "tomorrow at 9am", "monday 14:30 Europe/Sofia". English times are UTC unless an IANA time zone (Europe/Sofia) or an offset (+02:00, UTC-5) follows; a weekday is always after today. Unreadable text, or an English time already past, is a 400 with an example.
      */
     scheduled_at?: string;
     /**
@@ -477,11 +477,11 @@ export type SendEmailRequest = {
      */
     topic_id?: string | null;
     /**
-     * Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the account's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track="off" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.
+     * Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the sending domain's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track="off" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.
      */
     track_clicks?: boolean;
     /**
-     * Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the account's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.
+     * Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the sending domain's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.
      */
     track_opens?: boolean;
     /**
@@ -499,6 +499,10 @@ export type SendEmailRequest = {
  */
 export type SendEmailResponse = {
     id: string;
+    /**
+     * Not in Resend's response. Present only for a scheduled email: the send time scheduled_at resolved to, in UTC.
+     */
+    scheduled_at?: string;
     /**
      * Not in Resend. Present only when the send was accepted with something to check. category_not_set: the request had no category (and no X-SMTPfast-Category header), so the email was sent as marketing, with a one-click unsubscribe link.
      */
@@ -655,6 +659,10 @@ export type BatchSendResponse = {
     emails: Array<{
         id: string;
         status: 'queued' | 'scheduled' | 'failed';
+        /**
+         * For a scheduled row: the send time its scheduled_at resolved to, in UTC.
+         */
+        scheduled_at?: string;
     }>;
     /**
      * The same ids in Resend's batch response shape: one { id } per item, in request order.
@@ -736,6 +744,35 @@ export type Success = {
     success: boolean;
 };
 
+export type ContactImportJob = {
+    object: 'contact_import_job';
+    id: string;
+    source: 'mailchimp' | 'substack' | 'beehiiv';
+    status: 'queued' | 'running' | 'done' | 'failed' | 'canceled';
+    /**
+     * Unique contacts accepted after preview.
+     */
+    total: number;
+    /**
+     * Contacts saved in completed batches.
+     */
+    processed: number;
+    created: number;
+    updated: number;
+    /**
+     * Rows excluded during preview. Excluded from total.
+     */
+    skipped: number;
+    /**
+     * Addresses suppressed at admission for unsubscribes or bounces, including rows not yet processed.
+     */
+    suppressed: number;
+    error: string | null;
+    created_at: string;
+    updated_at: string;
+    finished_at: string | null;
+};
+
 export type ContactCreated = {
     object: string;
     id: string;
@@ -784,7 +821,7 @@ export type ContactList = {
      */
     contact_limit_base?: number;
     /**
-     * The team's own plan: free, starter, growth or scale.
+     * The team's own plan: free, starter, growth, scale, scale_500k or scale_1m.
      */
     tier?: string;
 };
@@ -829,6 +866,7 @@ export type SegmentContactList = {
  * Create or update up to 500 contacts, matched by email. Fields sent replace the stored ones; fields left out stay. segment_ids only adds memberships.
  */
 export type CreateContactBatchRequest = {
+    source?: 'csv';
     contacts: Array<CreateContactRequest>;
     /**
      * Manual segments to add every contact to, for contacts that do not name their own
@@ -906,18 +944,58 @@ export type SegmentSummary = {
     contact_count?: number;
     created_at?: string;
     updated_at?: string;
+    /**
+     * manual: you add and remove contacts. dynamic: rules decide who is in it.
+     */
+    type?: 'manual' | 'dynamic';
+    /**
+     * The rules of a dynamic segment; null for a manual one.
+     */
+    rules?: SegmentRules | null;
+    /**
+     * Contacts in the segment at its last count. null until a dynamic segment's first count ends.
+     */
+    member_count?: number | null;
+    /**
+     * When a dynamic segment's members were last counted. Members are counted again every 15 minutes, so time-window conditions can be up to 15 minutes behind.
+     */
+    computed_at?: string | null;
+    /**
+     * building: the members are being counted. ready: they match the rules as of computed_at. error: the last count failed and the members stay as they were; see error. A manual segment is always ready.
+     */
+    status?: 'building' | 'ready' | 'error';
+    /**
+     * Why the last count failed, when status is error.
+     */
+    error?: string | null;
 };
 
 export type CreateSegmentRequest = {
     name: string;
     description?: string | null;
     color?: string | null;
+    /**
+     * dynamic needs rules, and counts toward the plan's dynamic segment limit (402 over it). A team without dynamic segments gets 403 for dynamic.
+     */
+    type?: 'manual' | 'dynamic';
+    /**
+     * Required for a dynamic segment. Members are counted in the background: the segment starts with status building.
+     */
+    rules?: SegmentRules;
 };
 
 export type UpdateSegmentRequest = {
     name?: string;
     description?: string | null;
     color?: string | null;
+    /**
+     * Only the segment's own type; a segment's type cannot change.
+     */
+    type?: 'manual' | 'dynamic';
+    /**
+     * Dynamic segments only. New rules recount the members in the background; that count starts no automations.
+     */
+    rules?: SegmentRules;
 };
 
 export type Segment = SegmentSummary & {
@@ -934,7 +1012,11 @@ export type SegmentList = {
     total: number;
     segment_limit: number;
     /**
-     * The plan: free, starter, growth or scale.
+     * How many of the segments can be dynamic on the plan.
+     */
+    dynamic_segment_limit?: number;
+    /**
+     * The plan: free, starter, growth, scale, scale_500k or scale_1m.
      */
     tier?: string;
 };
@@ -1060,6 +1142,9 @@ export type CreateBroadcastRequest = {
     from?: string;
     reply_to?: string | null;
     subject?: string;
+    /**
+     * The inbox preview line. On update, null leaves it as it is; send "" to clear it. With a design, it is rendered into the HTML.
+     */
     preview_text?: string | null;
     /**
      * Markdown body. Must include {{unsubscribe_url}} or {{{RESEND_UNSUBSCRIBE_URL}}} before sending.
@@ -1070,6 +1155,10 @@ export type CreateBroadcastRequest = {
      */
     html?: string | null;
     text?: string | null;
+    /**
+     * Not in Resend. A visual email as blocks. SMTPfast renders html and text from it on every save, so it cannot be sent with html, markdown or text (400). null turns it back into a plain HTML body. Refused with 400 while the visual editor is not enabled for the team.
+     */
+    design?: EmailDesign | null;
     /**
      * Add the open-tracking pixel to each email. Available on every plan.
      */
@@ -1082,9 +1171,22 @@ export type CreateBroadcastRequest = {
      * Not in Resend. Spread the send evenly over this many minutes from the send time (or scheduled_at): recipient i of N goes out at start + i * window / N. 0 sends to everyone at once. 15 to 4320 (72 hours). Useful on a new sending domain or during the first week's warm-up, where each hour of the window must fit the hourly cap; the daily cap still counts the whole send. null clears it.
      */
     send_over_minutes?: number | null;
+    /**
+     * Only on create (PATCH ignores it). true sends the new broadcast at once, as POST /v1/broadcasts/{id}/send does. A key with inbox, recipient, send or domain limits gets 403 key_restricted and nothing is saved. Otherwise the draft is saved first: if the send is refused, the error comes back and the draft stays.
+     */
+    send?: boolean;
+    /**
+     * Only on create (PATCH ignores it). Schedule the new broadcast, up to 30 days ahead: ISO 8601 or plain English such as "in 2 hours" or "tomorrow at 9am Europe/Sofia" (UTC unless a zone or offset is given). It schedules even without send. Unreadable text is a 400, and the draft is still saved.
+     */
+    scheduled_at?: string;
 };
 
-export type UpdateBroadcastRequest = CreateBroadcastRequest;
+export type UpdateBroadcastRequest = CreateBroadcastRequest & {
+    /**
+     * Not in Resend. The updated_at you loaded. The change is refused with 409 if the broadcast changed since.
+     */
+    expected_updated_at?: string;
+};
 
 export type BroadcastList = {
     object: string;
@@ -1133,6 +1235,10 @@ export type Broadcast = {
     html?: string | null;
     text?: string | null;
     markdown?: string | null;
+    /**
+     * Not in Resend. The visual email html and text were rendered from, or null. Present only while the visual editor is enabled for the team.
+     */
+    design?: EmailDesign | null;
     status: 'draft' | 'scheduled' | 'queued' | 'sending' | 'sent' | 'paused' | 'canceled' | 'failed';
     scheduled_at?: string | null;
     queued_at?: string | null;
@@ -1336,6 +1442,84 @@ export type MailboxProviderMetrics = {
     complaint_rate: number | null;
 };
 
+/**
+ * Not in Resend. A visual email: a theme and up to 100 blocks (blocks inside columns count), at most 256 KB as JSON. Text fields can hold merge tags such as {{{FIRST_NAME|there}}}. Links are http(s), mailto, tel or one merge tag.
+ */
+export type EmailDesign = {
+    schema: 1;
+    theme: EmailDesignTheme;
+    blocks: Array<EmailDesignBlock>;
+};
+
+export type EmailDesignTheme = {
+    background: string;
+    card: string;
+    text: string;
+    heading: string;
+    accent: string;
+    font: 'system' | 'arial' | 'verdana' | 'tahoma' | 'trebuchet' | 'georgia' | 'times' | 'courier';
+    /**
+     * Link colour. Left out, the accent made readable on the card.
+     */
+    link?: string;
+    /**
+     * Button fill. Left out, the accent.
+     */
+    button?: string;
+    /**
+     * Button label colour. Left out, white or near-black, whichever reads better on the fill.
+     */
+    button_text?: string;
+    /**
+     * The page around the blocks. Left out, card. letter: no card, a 540px reading column. changelog: no card, text above the main heading set small, quiet links. receipt: a compact card for amounts and rows. spotlight: a card whose first image (with no width) meets its edges.
+     */
+    layout?: 'card' | 'letter' | 'changelog' | 'receipt' | 'spotlight';
+};
+
+/**
+ * One block. Each type takes its own fields: heading (level, text), text (markdown), image (src, alt, href, width), button (label, href, style), divider, spacer (height), columns (ratio, columns: two lists of text, image and button blocks), rows (rows, total), html (html) and footer (text, unsubscribe_label; last block only). Most take align.
+ */
+export type EmailDesignBlock = {
+    id: string;
+    type: 'heading' | 'text' | 'image' | 'button' | 'divider' | 'spacer' | 'columns' | 'rows' | 'html' | 'footer';
+    align?: 'left' | 'center' | 'right';
+    level?: 1 | 2 | 3;
+    text?: string;
+    /**
+     * Paragraphs, - lists, > quotes, # headings, **bold**, *italic*, `code` and [links](url).
+     */
+    markdown?: string;
+    src?: string;
+    alt?: string;
+    href?: string | null;
+    width?: number;
+    label?: string;
+    style?: 'primary' | 'secondary';
+    /**
+     * Button only: spans the column on phones.
+     */
+    mobile_full_width?: boolean;
+    height?: number;
+    ratio?: '1:1' | '1:2' | '2:1';
+    columns?: [
+        Array<EmailDesignBlock>,
+        Array<EmailDesignBlock>
+    ];
+    /**
+     * Rows only: label and value pairs, values set to the right. Both can hold merge tags.
+     */
+    rows?: Array<{
+        label: string;
+        value: string;
+    }>;
+    /**
+     * Rows only: the last row is the total, in bold under a rule.
+     */
+    total?: boolean;
+    html?: string;
+    unsubscribe_label?: string | null;
+};
+
 export type TemplateVariable = {
     readonly id?: string;
     /**
@@ -1352,7 +1536,7 @@ export type TemplateVariable = {
 };
 
 /**
- * Requires html, or markdown (an SMTPfast addition).
+ * Requires html, or markdown or design (SMTPfast additions).
  */
 export type CreateTemplateRequest = {
     name: string;
@@ -1392,6 +1576,14 @@ export type CreateTemplateRequest = {
      * Not in Resend. A label for grouping templates in the dashboard.
      */
     category?: string | null;
+    /**
+     * Not in Resend. The template folder to put it in (see /v1/template-folders); null takes it out of its folder. An unknown folder answers 404. Changing only the folder does not change updated_at.
+     */
+    folder_id?: string | null;
+    /**
+     * Not in Resend. A visual email as blocks. SMTPfast renders html and text from it on every save, so it cannot be sent with html, markdown or text (400). null turns it back into a plain HTML body. Refused with 400 while the visual editor is not enabled for the team.
+     */
+    design?: EmailDesign | null;
     variables?: Array<TemplateVariable>;
 };
 
@@ -1436,6 +1628,14 @@ export type UpdateTemplateRequest = {
      * Not in Resend. A label for grouping templates in the dashboard.
      */
     category?: string | null;
+    /**
+     * Not in Resend. The template folder to put it in (see /v1/template-folders); null takes it out of its folder. An unknown folder answers 404. Changing only the folder does not change updated_at.
+     */
+    folder_id?: string | null;
+    /**
+     * Not in Resend. A visual email as blocks. SMTPfast renders html and text from it on every save, so it cannot be sent with html, markdown or text (400). null turns it back into a plain HTML body. Refused with 400 while the visual editor is not enabled for the team.
+     */
+    design?: EmailDesign | null;
     variables?: Array<TemplateVariable> | null;
     /**
      * Not in Resend. The updated_at you loaded. If the template changed since, the update is refused with 409 revision_conflict instead of overwriting the newer version.
@@ -1478,6 +1678,14 @@ export type Template = {
      * Not in Resend.
      */
     category?: string | null;
+    /**
+     * Not in Resend. The template folder it is in, or null.
+     */
+    folder_id?: string | null;
+    /**
+     * Not in Resend. The visual email html and text were rendered from, or null. Present only while the visual editor is enabled for the team.
+     */
+    design?: EmailDesign | null;
 };
 
 export type TemplateSummary = {
@@ -1497,9 +1705,48 @@ export type TemplateSummary = {
      */
     category?: string | null;
     /**
+     * Not in Resend. The template folder it is in, or null.
+     */
+    folder_id?: string | null;
+    /**
      * Not in Resend's list rows.
      */
     has_unpublished_versions?: boolean;
+};
+
+/**
+ * Not in Resend. A folder of templates, one level deep.
+ */
+export type TemplateFolder = {
+    object?: string;
+    id?: string;
+    name?: string;
+    template_count?: number;
+    created_at?: string;
+    updated_at?: string;
+};
+
+export type TemplateFolderList = {
+    object: string;
+    data: Array<TemplateFolder>;
+    has_more: boolean;
+};
+
+export type TemplateFolderRequest = {
+    /**
+     * Unique in the team. Leading and trailing spaces are trimmed.
+     */
+    name: string;
+};
+
+export type TemplateFolderDeleted = {
+    object?: string;
+    id?: string;
+    deleted?: boolean;
+    /**
+     * Templates that moved to no folder.
+     */
+    templates_moved?: number;
 };
 
 export type TemplateList = {
@@ -1536,6 +1783,18 @@ export type TemplateDeleted = {
     object?: string;
     id?: string;
     deleted?: boolean;
+    /**
+     * Not in Resend. Set when paused or draft automations still name the template: their email step will not send until it names another one.
+     */
+    warning?: string;
+    /**
+     * Not in Resend. The automations the warning (or a 409 used_by_automation) is about.
+     */
+    automations?: Array<{
+        id?: string;
+        name?: string;
+        status?: string;
+    }>;
 };
 
 /**
@@ -1549,6 +1808,14 @@ export type TemplateError = {
     name?: string;
     message?: string;
     error?: string;
+    /**
+     * Not in Resend. Every problem found in a design, when the design was refused.
+     */
+    errors?: Array<{
+        path?: string;
+        message?: string;
+        blockId?: string;
+    }>;
 };
 
 export type DeletedObject = {
@@ -1897,9 +2164,25 @@ export type AddDomainRequest = {
      */
     domain: string;
     /**
-     * Where we send from and store mail for this domain. Choose eu-west-2 (London, the default) or eu-central-1 (Frankfurt, if available to your team). You cannot change it later.
+     * Where we send from and store mail for this domain. Availability depends on your account. An unavailable region returns HTTP 422 with code region_not_available and the list of allowed_regions. You cannot change the region later.
      */
-    region?: 'eu-west-2' | 'eu-central-1';
+    region?: 'eu-west-2' | 'eu-central-1' | 'us-east-1' | 'ap-northeast-1';
+    /**
+     * Add an open pixel to emails from this domain. On for new domains.
+     */
+    open_tracking?: boolean;
+    /**
+     * Rewrite links to record clicks. On for new domains.
+     */
+    click_tracking?: boolean;
+    /**
+     * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+     */
+    transactional_tracking?: boolean;
+    /**
+     * As in Resend: the subdomain used for the Return-Path (MAIL FROM) address, which carries SPF and DMARC alignment and receives bounces. One DNS label of letters, digits and hyphens. Left out: bounce, giving bounce.<domain>. Set when the domain is added and fixed after; the MX and TXT records in dns_records use it. A name already added as a domain is refused with 409 return_path_taken. It may show to recipients, so avoid names such as testing.
+     */
+    custom_return_path?: string;
 };
 
 /**
@@ -1926,6 +2209,18 @@ export type DomainListItem = {
     dkim_mode?: 'easy' | 'byo';
     verified_at: string | null;
     created_at: string;
+    /**
+     * Add an open pixel to emails from this domain. On for new domains.
+     */
+    open_tracking: boolean;
+    /**
+     * Rewrite links to record clicks. On for new domains.
+     */
+    click_tracking: boolean;
+    /**
+     * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+     */
+    transactional_tracking: boolean;
     receiving_enabled: boolean;
     /**
      * disabled, pending, active or failed
@@ -1934,7 +2229,7 @@ export type DomainListItem = {
 };
 
 /**
- * POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.
+ * POST /v1/domains returns id, domain, region, status, tracking settings, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.
  */
 export type Domain = {
     id: string;
@@ -2022,6 +2317,18 @@ export type Domain = {
     dmarc_status?: string;
     mail_from_status?: string;
     mail_from_domain?: string | null;
+    /**
+     * Add an open pixel to emails from this domain. On for new domains.
+     */
+    open_tracking: boolean;
+    /**
+     * Rewrite links to record clicks. On for new domains.
+     */
+    click_tracking: boolean;
+    /**
+     * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+     */
+    transactional_tracking: boolean;
     /**
      * GET /v1/domains/{id} only. True when the email provider also emails raw bounce and complaint copies to the Return-Path address. Off for new domains; change it with PATCH /v1/domains/{id}.
      */
@@ -2124,6 +2431,10 @@ export type CreateApiKeyRequest = {
      * Exact addresses and @domain entries the key may send to (To, Cc and Bcc); @domain does not cover subdomains. null: anyone.
      */
     allowed_recipients?: Array<string> | null;
+    /**
+     * The one domain the key may send from (its id). null: any verified domain of the team.
+     */
+    domain_id?: string | null;
 };
 
 /**
@@ -2159,6 +2470,10 @@ export type ApiKeyCreated = {
      * Exact addresses and @domain entries the key may send to (To, Cc and Bcc); @domain does not cover subdomains. null: anyone.
      */
     allowed_recipients?: Array<string> | null;
+    /**
+     * The one domain the key may send from (its id). null: any verified domain of the team.
+     */
+    domain_id?: string | null;
     created_at?: string;
 };
 
@@ -2223,6 +2538,10 @@ export type ApiKey = {
      * Exact addresses and @domain entries the key may send to (To, Cc and Bcc); @domain does not cover subdomains. null: anyone.
      */
     allowed_recipients?: Array<string> | null;
+    /**
+     * The one domain the key may send from (its id). null: any verified domain of the team.
+     */
+    domain_id?: string | null;
     created_at: string;
     last_used_at?: string | null;
     revoked_at?: string | null;
@@ -2347,6 +2666,19 @@ export type WebhookUpdated = {
 
 export type Usage = {
     object: string;
+    /**
+     * Mailbox checks reset with the monthly email allowance.
+     */
+    email_validations: {
+        /**
+         * Mailbox checks included each month
+         */
+        included_limit: number;
+        /**
+         * Included checks left this month
+         */
+        included_remaining: number;
+    };
     emails: {
         /**
          * The last 24 hours. There is no daily cap, so limit and resets_at are null.
@@ -2525,7 +2857,7 @@ export type Analytics = {
         bounced?: number;
         limit?: number;
         /**
-         * The team's plan: free, starter, growth or scale. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails.
+         * The team's plan: free, starter, growth, scale, scale_500k or scale_1m. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails.
          */
         tier?: string;
     };
@@ -2572,6 +2904,26 @@ export type Error = {
      * A human-readable error message
      */
     error: string;
+    /**
+     * A machine-readable reason, on errors that have one.
+     */
+    code?: string;
+    /**
+     * Every problem found in segment rules, when the rules were refused.
+     */
+    issues?: Array<{
+        path?: string;
+        code?: string;
+        message?: string;
+    }>;
+    /**
+     * Every problem found in a design, when the design was refused.
+     */
+    errors?: Array<{
+        path?: string;
+        message?: string;
+        blockId?: string;
+    }>;
 };
 
 /**
@@ -2718,10 +3070,42 @@ export type LinkDomainDeleted = {
     deleted: boolean;
 };
 
+export type ForwardingRule = {
+    object: string;
+    id: string;
+    domain_id: string;
+    /**
+     * The part before the @. Empty for every address on the domain; a rule for one address wins over it.
+     */
+    local_part: string;
+    /**
+     * The address the rule covers, or *@domain for every address
+     */
+    address: string;
+    enabled: boolean;
+    destinations: Array<{
+        email: string;
+        /**
+         * Mail is forwarded only to confirmed destinations. declined: the owner said no and cannot be asked again by this team.
+         */
+        status: 'pending' | 'confirmed' | 'expired' | 'declined';
+        confirmed_at: string | null;
+    }>;
+    created_at: string;
+    updated_at: string;
+    /**
+     * Only on create and update: each confirmation link the change asked for and whether it went out.
+     */
+    confirmations?: Array<{
+        email?: string;
+        result?: 'sent' | 'confirmed' | 'declined' | 'too_soon' | 'limited' | 'suppressed' | 'unavailable' | 'missing' | 'error';
+    }>;
+};
+
 export type Billing = {
     object: 'billing';
     /**
-     * free, starter, growth or scale
+     * free, starter, growth, scale, scale_500k or scale_1m
      */
     plan: string;
     /**
@@ -2804,11 +3188,19 @@ export type Billing = {
          */
         email_validations?: {
             /**
-             * Addresses checked, free and paid
+             * Mailbox checks included each month
+             */
+            included_limit: number;
+            /**
+             * Included checks left this month
+             */
+            included_remaining: number;
+            /**
+             * All addresses checked, including free and cached results
              */
             checks: number;
             /**
-             * Paid Amazon SES checks
+             * Mailbox checks charged to prepaid credits
              */
             paid_checks: number;
             /**
@@ -2818,7 +3210,7 @@ export type Billing = {
         };
     };
     /**
-     * The plan above this one, with its price and limits; null on the top plan
+     * The next available plan for this billing interval, with its price and limits. Null when there is no larger plan.
      */
     next_tier: {
         plan: string;
@@ -2845,6 +3237,10 @@ export type Billing = {
              * Broadcasts a month
              */
             broadcasts: number;
+            /**
+             * Included mailbox checks per month
+             */
+            validation_checks_included: number;
             /**
              * Sending domains; null means no cap
              */
@@ -3115,10 +3511,25 @@ export type AutomationTriggerConfig = {
 };
 
 /**
- * type send_email. The body (markdown or html, and text when sent) must contain {{unsubscribe_url}}.
+ * type send_email. Either a body (markdown or html, and text when sent), which must contain {{unsubscribe_url}}, or template_id. With template_id each send renders the template's published version at that moment (never its draft); its variables are filled from the step's variables, then the trigger event's data, then the contact's properties, then the template's fallbacks. Resend's template: { id, variables } is accepted too and stored as template_id and variables. A template deleted or unpublished later skips the step with skip_reason reference_missing.
  */
 export type AutomationSendEmailConfig = {
+    /**
+     * With template_id, an empty subject uses the template's. Left out of a request, it reads as empty
+     */
     subject: string;
+    /**
+     * A published template's id or alias. Not with markdown, html or text. Publish checks that it is published and has {{unsubscribe_url}}
+     */
+    template_id?: string;
+    /**
+     * With template_id: template variable name to a fixed value (at most 1,000 characters) or { "var": path }, read at send time. Paths: event.<key> (the trigger event's data, nested keys with dots), contact.email, contact.first_name, contact.last_name, contact.properties.<key>. A path with no value leaves the variable to the event, the contact and the fallbacks. A number or true/false is stored as a string. first_name, last_name, email and unsubscribe_url always come from the contact or the system and cannot be set.
+     */
+    variables?: {
+        [key: string]: string | number | boolean | {
+            var: string;
+        };
+    };
     preview_text?: string;
     markdown?: string;
     html?: string;
@@ -3431,6 +3842,56 @@ export type AutomationMetrics = {
     }>;
 };
 
+export type EmailValidationItem = {
+    object: string;
+    /**
+     * The address as checked: trimmed and in lower case
+     */
+    email: string;
+    /**
+     * deliverable: send to it. risky: it may bounce, or is disposable or random input. undeliverable: it will not receive mail. unknown: no answer.
+     */
+    result: 'deliverable' | 'risky' | 'undeliverable' | 'unknown';
+    checks: {
+        /**
+         * The address has valid syntax. Confidence high, medium or low; null when it was not checked.
+         */
+        syntax: 'high' | 'medium' | 'low' | null;
+        /**
+         * The domain has DNS records that take mail. Confidence high, medium or low; null when it was not checked.
+         */
+        dns: 'high' | 'medium' | 'low' | null;
+        /**
+         * The mailbox exists. Confidence high, medium or low; null when it was not checked.
+         */
+        mailbox: 'high' | 'medium' | 'low' | null;
+        /**
+         * A role address such as info@ or support@. Confidence high, medium or low; null when it was not checked.
+         */
+        role: 'high' | 'medium' | 'low' | null;
+        /**
+         * A disposable (throwaway) mailbox. Confidence high, medium or low; null when it was not checked.
+         */
+        disposable: 'high' | 'medium' | 'low' | null;
+        /**
+         * The address looks randomly generated. Confidence high, medium or low; null when it was not checked.
+         */
+        random: 'high' | 'medium' | 'low' | null;
+    };
+    /**
+     * The address with a common domain typo fixed, such as gmial.com to gmail.com
+     */
+    did_you_mean: string | null;
+    /**
+     * local covers free syntax, disposable and DNS checks and hard bounces on your team's list in the last 90 days (mailbox low). cache is a free repeat within 30 days of this team's mailbox check. Repeats do not extend it. ses is a new mailbox check.
+     */
+    source: 'local' | 'cache' | 'ses';
+    /**
+     * 15 credits for an extra mailbox check, 0 for an included, free or refunded check
+     */
+    credits_used: number;
+};
+
 export type EmailValidation = {
     object: string;
     /**
@@ -3472,19 +3933,51 @@ export type EmailValidation = {
      */
     did_you_mean: string | null;
     /**
-     * local: our free checks answered. cache: free, within 30 days of this team's own paid check of the address (repeats do not extend it). ses: a paid check now.
+     * local covers free syntax, disposable and DNS checks and hard bounces on your team's list in the last 90 days (mailbox low). cache is a free repeat within 30 days of this team's mailbox check. Repeats do not extend it. ses is a new mailbox check.
      */
     source: 'local' | 'cache' | 'ses';
     /**
-     * Email credits this address used: 15 for a paid check, else 0
+     * 15 credits for an extra mailbox check, 0 for an included, free or refunded check
      */
     credits_used: number;
+    /**
+     * Included mailbox checks left for this team in the current UTC month
+     */
+    included_remaining: number;
+};
+
+export type EmailValidationEstimate = {
+    object: 'email_validation_estimate';
+    /**
+     * Distinct addresses after trimming and lowercasing
+     */
+    total: number;
+    free_answers: {
+        local: number;
+        cache: number;
+    };
+    /**
+     * Addresses still needing SES, including checks covered by the plan
+     */
+    needs_mailbox_check: number;
+    /**
+     * Included mailbox checks left for this team in the current UTC month
+     */
+    included_remaining: number;
+    /**
+     * 15 credits per mailbox check beyond the current included balance
+     */
+    credits_estimate: number;
 };
 
 export type EmailValidationList = {
     object: string;
     has_more: boolean;
-    data: Array<EmailValidation>;
+    data: Array<EmailValidationItem>;
+    /**
+     * Included mailbox checks left for this team in the current UTC month
+     */
+    included_remaining: number;
     /**
      * Email credits the whole batch used
      */
@@ -3568,6 +4061,204 @@ export type Deliverability = {
         created_at: string | null;
         updated_at: string | null;
     }>;
+};
+
+/**
+ * How many seed mailboxes ended in each outcome.
+ */
+export type PlacementSummary = {
+    total: number;
+    inbox: number;
+    tab: number;
+    spam: number;
+    other: number;
+    rejected: number;
+    missing: number;
+    skipped: number;
+    pending: number;
+};
+
+/**
+ * Inbox placement tests the team's plan includes per calendar month (UTC). Tests that failed to start do not count.
+ */
+export type PlacementAllowance = {
+    limit: number;
+    used: number;
+    /**
+     * Start of the next calendar month (UTC)
+     */
+    resets_at: string;
+};
+
+export type PlacementResult = {
+    /**
+     * The provider, numbered when it has more than one seed mailbox. Seed addresses are never shown.
+     */
+    name: string;
+    provider: 'gmail' | 'outlook' | 'yahoo' | 'aol' | 'icloud' | 'gmx' | 'webde' | 'imap';
+    provider_name: string;
+    /**
+     * inbox; tab (a Gmail category tab or Outlook's Other inbox, see tab); spam; other (another folder); rejected (the provider bounced it, see error); missing (accepted, not found after 15 minutes); skipped (the seed could not be used, left out of the result); pending (still looking).
+     */
+    outcome: 'pending' | 'inbox' | 'tab' | 'spam' | 'other' | 'rejected' | 'missing' | 'skipped';
+    tab: 'promotions' | 'social' | 'updates' | 'forums' | 'other' | null;
+    /**
+     * The provider's own folder name
+     */
+    folder: string | null;
+    /**
+     * From the start of the test to arrival
+     */
+    delay_seconds: number | null;
+    received_at: string | null;
+    /**
+     * SPF, DKIM and DMARC as the receiving provider saw them
+     */
+    auth: {
+        spf: string | null;
+        dkim: string | null;
+        dmarc: string | null;
+    };
+    /**
+     * The provider's own headers, such as authentication-results and x-ms-exchange-organization-scl, lowercase names, raw values
+     */
+    headers: {
+        [key: string]: string;
+    };
+    error: string | null;
+};
+
+export type PlacementTest = {
+    object: string;
+    id: string;
+    /**
+     * done when every seed has an outcome or after 15 minutes
+     */
+    status: 'queued' | 'running' | 'done' | 'failed' | 'timed_out';
+    source: {
+        type: 'template' | 'broadcast' | 'html';
+        /**
+         * The template id or alias as given, or the broadcast id; null for html
+         */
+        id: string | null;
+    };
+    from: string;
+    subject: string;
+    /**
+     * Why the test failed, when it did
+     */
+    error: string | null;
+    summary: PlacementSummary;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+};
+
+export type PlacementTestDetail = {
+    object: string;
+    id: string;
+    /**
+     * done when every seed has an outcome or after 15 minutes
+     */
+    status: 'queued' | 'running' | 'done' | 'failed' | 'timed_out';
+    source: {
+        type: 'template' | 'broadcast' | 'html';
+        /**
+         * The template id or alias as given, or the broadcast id; null for html
+         */
+        id: string | null;
+    };
+    from: string;
+    subject: string;
+    /**
+     * Why the test failed, when it did
+     */
+    error: string | null;
+    summary: PlacementSummary;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+    results: Array<PlacementResult>;
+};
+
+export type RequestLog = {
+    object: 'log';
+    id: string;
+    created_at: string;
+    /**
+     * The path as an endpoint, with ids as :id.
+     */
+    endpoint: string;
+    method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    response_status: number;
+    /**
+     * Cut to 256 characters.
+     */
+    user_agent: string | null;
+    /**
+     * Not in Resend. The path that was called, without the query.
+     */
+    path: string;
+    /**
+     * Not in Resend. The key that made the call; null once the key is deleted.
+     */
+    api_key_id: string | null;
+    /**
+     * Not in Resend. Time to the response, in milliseconds.
+     */
+    duration_ms: number;
+    /**
+     * Not in Resend. mcp for calls made through the MCP server.
+     */
+    source: 'api' | 'mcp';
+    /**
+     * Not in Resend. Emails the call created.
+     */
+    email_ids: Array<string>;
+};
+
+export type RequestLogDetail = {
+    object: 'log';
+    id: string;
+    created_at: string;
+    /**
+     * The path as an endpoint, with ids as :id.
+     */
+    endpoint: string;
+    method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    response_status: number;
+    /**
+     * Cut to 256 characters.
+     */
+    user_agent: string | null;
+    /**
+     * Not in Resend. The path that was called, without the query.
+     */
+    path: string;
+    /**
+     * Not in Resend. The key that made the call; null once the key is deleted.
+     */
+    api_key_id: string | null;
+    /**
+     * Not in Resend. Time to the response, in milliseconds.
+     */
+    duration_ms: number;
+    /**
+     * Not in Resend. mcp for calls made through the MCP server.
+     */
+    source: 'api' | 'mcp';
+    /**
+     * Not in Resend. Emails the call created.
+     */
+    email_ids: Array<string>;
+    /**
+     * The JSON body sent. As stored: secrets are replaced with "[redacted]", email content and attachment content with their size, long arrays and bodies are cut. null when no body was kept (successful GET calls keep sizes only), and for a member's key on requests made by other members' keys (owners and admins see every body).
+     */
+    request_body: unknown;
+    /**
+     * The JSON body returned. As stored: secrets are replaced with "[redacted]", email content and attachment content with their size, long arrays and bodies are cut. null when no body was kept (successful GET calls keep sizes only), and for a member's key on requests made by other members' keys (owners and admins see every body).
+     */
+    response_body: unknown;
 };
 
 export type DeliverabilityReportTotals = {
@@ -3803,6 +4494,318 @@ export type AgentCreated = {
     api_key: string;
 };
 
+/**
+ * Who is in a dynamic segment: contacts who meet all (or any) of 1 to 10 conditions. Conditions do not nest.
+ */
+export type SegmentRules = {
+    match: 'all' | 'any';
+    conditions: Array<SegmentCondition>;
+};
+
+export type SegmentCondition = {
+    type: 'rule';
+    /**
+     * contact.<property>, or contact.email, contact.first_name, contact.last_name.
+     */
+    field: string;
+    operator: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'starts_with' | 'ends_with' | 'exists' | 'not_exists' | 'is_empty';
+    /**
+     * Not used by exists, not_exists and is_empty. A number for gt, gte, lt and lte.
+     */
+    value?: string | number | boolean;
+} | {
+    type: 'date';
+    field: string;
+    operator: 'before' | 'after' | 'on' | 'within_last_days' | 'within_next_days';
+    /**
+     * A date (YYYY-MM-DD) for before, after and on; a number of days for within_last_days and within_next_days.
+     */
+    value: string | number;
+} | {
+    type: 'created';
+    operator: 'before' | 'after' | 'within_days';
+    /**
+     * A date for before and after; a number of days for within_days.
+     */
+    value: string | number;
+} | {
+    type: 'subscription';
+    state: 'subscribed' | 'unsubscribed' | 'suppressed';
+} | {
+    type: 'subscribed_to_topic';
+    topic_id: string;
+    /**
+     * true: contacts who do not meet the condition.
+     */
+    negate?: boolean;
+} | {
+    type: 'email_activity';
+    activity: 'sent' | 'opened' | 'clicked' | 'bounced' | 'complained';
+    within_days: number;
+    /**
+     * true: contacts who do not meet the condition.
+     */
+    negate?: boolean;
+} | {
+    type: 'event';
+    event_name: string;
+    within_days: number;
+    /**
+     * true: contacts who do not meet the condition.
+     */
+    negate?: boolean;
+};
+
+export type SegmentPreviewRequest = {
+    rules: SegmentRules;
+    /**
+     * Add matched_conditions to each sample.
+     */
+    explain?: boolean;
+};
+
+export type SegmentPreview = {
+    object: string;
+    /**
+     * Contacts the rules match now.
+     */
+    count: number;
+    /**
+     * Up to 10 of them, newest first.
+     */
+    samples: Array<{
+        id: string;
+        email: string;
+        first_name: string | null;
+        last_name: string | null;
+        /**
+         * With explain: one entry per condition, in order, true when the contact meets that condition on its own.
+         */
+        matched_conditions?: Array<boolean>;
+    }>;
+};
+
+export type SecurityChecks = {
+    object: 'security_checks';
+    /**
+     * The team the checks are for: the caller's team.
+     */
+    team_id: string;
+    /**
+     * failed: the last run could not finish; checks is empty and the run is tried again within the hour.
+     */
+    status: 'complete' | 'failed';
+    /**
+     * Out of 100: the share of the weight of the checks that could run that the team earned. pass earns a check's whole weight, warn half, fail none; unknown checks are left out. null when no check could run.
+     */
+    score: number | null;
+    ran_at: string;
+    trigger: 'first_view' | 'manual' | 'scheduled';
+    /**
+     * When the scheduled run takes the team again: a week after ran_at, a day after on Scale plans, an hour after a failed run.
+     */
+    next_run_at: string;
+    /**
+     * true when the checks carry affected lists: the caller is an owner or admin.
+     */
+    details_visible: boolean;
+    checks: Array<{
+        id: string;
+        title: string;
+        severity: 'high' | 'medium' | 'low';
+        /**
+         * 15 for high, 10 for medium, 5 for low.
+         */
+        weight: number;
+        /**
+         * unknown: SMTPfast has no data to decide; summary says why.
+         */
+        status: 'pass' | 'warn' | 'fail' | 'unknown';
+        /**
+         * What the check found, in counts. Never names a member.
+         */
+        summary: string;
+        fix_hint: string | null;
+        affected_count: number;
+        /**
+         * Owners and admins only, and only the kinds of item the key can read; affected_count counts them all.
+         */
+        affected?: Array<{
+            type: 'member' | 'api_key' | 'app' | 'domain' | 'webhook';
+            /**
+             * A user ID for a member, an API key, domain or webhook ID, or the grant of a connected app.
+             */
+            id: string;
+            /**
+             * The member's email, key name, app name, domain, or the host of a webhook URL. Never a key value, secret or full webhook URL.
+             */
+            label: string | null;
+            detail: string | null;
+            /**
+             * For an app: the member who connected it.
+             */
+            member_email?: string | null;
+            /**
+             * For an app: the ID of its live access key; DELETE /v1/api-keys/{id} with it disconnects the app. null once the app is gone.
+             */
+            api_key_id?: string | null;
+        }>;
+    }>;
+};
+
+export type DmarcError = {
+    error: string;
+    code?: 'invalid_domain' | 'dmarc_domain_exists' | 'dmarc_domain_limit_reached' | 'invalid_date' | 'rate_limited' | 'key_restricted';
+    /**
+     * With dmarc_domain_limit_reached: the plan's limit and the domains monitored.
+     */
+    allowance?: {
+        /**
+         * Domains the plan monitors: Free 1, Starter 2, Growth 10, Scale 25.
+         */
+        limit: number;
+        /**
+         * Domains monitored now.
+         */
+        used: number;
+    };
+};
+
+/**
+ * The domain's DMARC record as of the last check, tag by tag.
+ */
+export type DmarcPolicy = {
+    p: string | null;
+    sp: string | null;
+    np: string | null;
+    /**
+     * t=y, test mode (RFC 9989).
+     */
+    t: boolean;
+    /**
+     * Removed in RFC 9989; shown when the record still has it.
+     */
+    pct: number | null;
+    adkim: string;
+    aspf: string;
+    rua: Array<string>;
+};
+
+/**
+ * A domain whose DMARC aggregate reports SMTPfast receives and reads. Any domain you control, not only sending domains. Adding report_address to the domain's DMARC record proves control and connects it; there is no other verification.
+ */
+export type DmarcDomain = {
+    object: string;
+    id: string;
+    domain: string;
+    /**
+     * waiting_dns until the domain's own DMARC record (dns_record.name) lists report_address. SMTPfast checks every 10 minutes for the first day, then daily. connected once it does: reports are kept from then on. dns_missing when a connected domain's record no longer lists the address (checked hourly until it is back); reports still arrive until receivers see the change.
+     */
+    status: 'waiting_dns' | 'connected' | 'dns_missing';
+    /**
+     * The address to add to the domain's DMARC rua, as mailto:<report_address>. Unique to this domain; adding the domain again after removing it gives a new one.
+     */
+    report_address: string;
+    /**
+     * The DMARC record to publish: the current one with report_address added to rua and every other tag kept. With no record: for a subdomain under its parent's record, the policy that applies to it today plus report_address; otherwise a monitoring-only p=none record.
+     */
+    dns_record: {
+        type: 'TXT';
+        name: string;
+        /**
+         * Null when SMTPfast cannot suggest a record safely; issue says why. Then add mailto:<report_address> to the rua tag of your record yourself.
+         */
+        value: string | null;
+        /**
+         * The record published at the last check, if exactly one.
+         */
+        current: string | null;
+        /**
+         * Why value is null: lookup_failed (the DNS lookup did not work yet; SMTPfast tries again), several_records (receivers ignore a domain with more than one DMARC record: merge them into one), record_too_long (the record is too long to rewrite).
+         */
+        issue: 'lookup_failed' | 'several_records' | 'record_too_long' | null;
+    };
+    policy: DmarcPolicy | null;
+    last_dns_check_at: string | null;
+    /**
+     * When the record first listed report_address.
+     */
+    connected_at: string | null;
+    /**
+     * When the last report from a known receiver arrived.
+     */
+    last_report_at: string | null;
+    created_at: string;
+};
+
+export type DmarcDomainList = {
+    object: string;
+    has_more: boolean;
+    data: Array<DmarcDomain>;
+    allowance: {
+        /**
+         * Domains the plan monitors: Free 1, Starter 2, Growth 10, Scale 25.
+         */
+        limit: number;
+        /**
+         * Domains monitored now.
+         */
+        used: number;
+    };
+};
+
+/**
+ * One IP address that sent mail as the domain, with its totals over the days asked for, from the receivers' aggregate reports.
+ */
+export type DmarcSource = {
+    object: string;
+    source_ip: string;
+    /**
+     * The sending service, when known, such as google, microsoft or smtpfast.
+     */
+    provider: string | null;
+    /**
+     * The IP's reverse DNS name.
+     */
+    ptr_name: string | null;
+    /**
+     * The reverse DNS name resolves back to the IP.
+     */
+    ptr_confirmed: boolean | null;
+    status: 'unknown' | 'approved' | 'ignored';
+    messages: number;
+    /**
+     * Messages with aligned DKIM or aligned SPF.
+     */
+    dmarc_pass: number;
+    dkim_aligned: number;
+    spf_aligned: number;
+    /**
+     * Messages the receivers sent to spam because of the policy.
+     */
+    quarantined: number;
+    /**
+     * Messages the receivers refused because of the policy.
+     */
+    rejected: number;
+    first_day: string;
+    last_day: string;
+};
+
+export type DmarcSourceList = {
+    object: string;
+    has_more: boolean;
+    data: Array<DmarcSource>;
+    /**
+     * The first UTC day counted, after limiting to the plan's history.
+     */
+    from: string;
+    /**
+     * The last UTC day counted.
+     */
+    to: string;
+};
+
 export type TemplateVariableWritable = {
     /**
      * Use it in the content as {{{KEY}}}. Letters, digits and underscores. FIRST_NAME, LAST_NAME, EMAIL, UNSUBSCRIBE_URL, RESEND_UNSUBSCRIBE_URL, contact and this are reserved.
@@ -3816,7 +4819,7 @@ export type TemplateVariableWritable = {
 };
 
 /**
- * Requires html, or markdown (an SMTPfast addition).
+ * Requires html, or markdown or design (SMTPfast additions).
  */
 export type CreateTemplateRequestWritable = {
     name: string;
@@ -3856,6 +4859,14 @@ export type CreateTemplateRequestWritable = {
      * Not in Resend. A label for grouping templates in the dashboard.
      */
     category?: string | null;
+    /**
+     * Not in Resend. The template folder to put it in (see /v1/template-folders); null takes it out of its folder. An unknown folder answers 404. Changing only the folder does not change updated_at.
+     */
+    folder_id?: string | null;
+    /**
+     * Not in Resend. A visual email as blocks. SMTPfast renders html and text from it on every save, so it cannot be sent with html, markdown or text (400). null turns it back into a plain HTML body. Refused with 400 while the visual editor is not enabled for the team.
+     */
+    design?: EmailDesign | null;
     variables?: Array<TemplateVariableWritable>;
 };
 
@@ -3900,6 +4911,14 @@ export type UpdateTemplateRequestWritable = {
      * Not in Resend. A label for grouping templates in the dashboard.
      */
     category?: string | null;
+    /**
+     * Not in Resend. The template folder to put it in (see /v1/template-folders); null takes it out of its folder. An unknown folder answers 404. Changing only the folder does not change updated_at.
+     */
+    folder_id?: string | null;
+    /**
+     * Not in Resend. A visual email as blocks. SMTPfast renders html and text from it on every save, so it cannot be sent with html, markdown or text (400). null turns it back into a plain HTML body. Refused with 400 while the visual editor is not enabled for the team.
+     */
+    design?: EmailDesign | null;
     variables?: Array<TemplateVariableWritable> | null;
     /**
      * Not in Resend. The updated_at you loaded. If the template changed since, the update is refused with 409 revision_conflict instead of overwriting the newer version.
@@ -3942,6 +4961,155 @@ export type TemplateWritable = {
      * Not in Resend.
      */
     category?: string | null;
+    /**
+     * Not in Resend. The template folder it is in, or null.
+     */
+    folder_id?: string | null;
+    /**
+     * Not in Resend. The visual email html and text were rendered from, or null. Present only while the visual editor is enabled for the team.
+     */
+    design?: EmailDesign | null;
+};
+
+export type AutomationStepWritable = {
+    key: string;
+    /**
+     * wait_for_event (Resend) is accepted and stored as wait_for.
+     */
+    type: 'trigger' | 'send_email' | 'delay' | 'wait_until' | 'wait_for' | 'condition' | 'add_to_segment' | 'remove_from_segment';
+    /**
+     * Depends on type: the trigger, send_email, delay, wait_until, wait_for, condition and segment configs below. See /docs/automations.
+     */
+    config: AutomationTriggerConfig | AutomationSendEmailConfigWritable | AutomationDelayConfig | AutomationWaitUntilConfig | AutomationWaitForConfig | AutomationCondition | AutomationSegmentConfig;
+};
+
+/**
+ * type send_email. Either a body (markdown or html, and text when sent), which must contain {{unsubscribe_url}}, or template_id. With template_id each send renders the template's published version at that moment (never its draft); its variables are filled from the step's variables, then the trigger event's data, then the contact's properties, then the template's fallbacks. Resend's template: { id, variables } is accepted too and stored as template_id and variables. A template deleted or unpublished later skips the step with skip_reason reference_missing.
+ */
+export type AutomationSendEmailConfigWritable = {
+    /**
+     * With template_id, an empty subject uses the template's. Left out of a request, it reads as empty
+     */
+    subject: string;
+    /**
+     * A published template's id or alias. Not with markdown, html or text. Publish checks that it is published and has {{unsubscribe_url}}
+     */
+    template_id?: string;
+    /**
+     * With template_id: template variable name to a fixed value (at most 1,000 characters) or { "var": path }, read at send time. Paths: event.<key> (the trigger event's data, nested keys with dots), contact.email, contact.first_name, contact.last_name, contact.properties.<key>. A path with no value leaves the variable to the event, the contact and the fallbacks. A number or true/false is stored as a string. first_name, last_name, email and unsubscribe_url always come from the contact or the system and cannot be set.
+     */
+    variables?: {
+        [key: string]: string | number | boolean | {
+            var: string;
+        };
+    };
+    /**
+     * Resend's shape, instead of template_id and variables. Stored and returned as template_id and variables.
+     */
+    template?: {
+        /**
+         * A published template's id or alias
+         */
+        id: string;
+        /**
+         * With template_id: template variable name to a fixed value (at most 1,000 characters) or { "var": path }, read at send time. Paths: event.<key> (the trigger event's data, nested keys with dots), contact.email, contact.first_name, contact.last_name, contact.properties.<key>. A path with no value leaves the variable to the event, the contact and the fallbacks. A number or true/false is stored as a string. first_name, last_name, email and unsubscribe_url always come from the contact or the system and cannot be set.
+         */
+        variables?: {
+            [key: string]: string | number | boolean | {
+                var: string;
+            };
+        };
+    };
+    preview_text?: string;
+    markdown?: string;
+    html?: string;
+    text?: string;
+    /**
+     * Overrides settings.from: an address or Name <address> on a verified domain
+     */
+    from?: string;
+    reply_to?: string;
+    /**
+     * Overrides settings.topic_id
+     */
+    topic_id?: string;
+    /**
+     * Skip the email when the run reaches it later than this
+     */
+    max_late_hours?: number;
+};
+
+export type AutomationWritable = {
+    object: string;
+    id: string;
+    name: string;
+    description: string | null;
+    status: 'draft' | 'active' | 'paused' | 'archived';
+    paused_reason: string | null;
+    paused_detail?: string | null;
+    paused_at?: string | null;
+    has_unpublished_changes: boolean;
+    /**
+     * The published trigger, or the draft's before the first publish
+     */
+    trigger: {
+        type?: string;
+        ref?: string | null;
+    } | null;
+    activated_at?: string | null;
+    archived_at?: string | null;
+    created_at: string;
+    updated_at: string;
+    steps: Array<AutomationStepWritable>;
+    connections: Array<AutomationConnection>;
+    /**
+     * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+     */
+    settings: {
+        [key: string]: unknown;
+    };
+    /**
+     * The version new runs use
+     */
+    published: {
+        id?: string;
+        version?: number;
+        created_at?: string;
+        steps?: Array<AutomationStepWritable>;
+        connections?: Array<AutomationConnection>;
+        /**
+         * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+         */
+        settings?: {
+            [key: string]: unknown;
+        };
+    } | null;
+};
+
+export type CreateAutomationRequestWritable = {
+    name: string;
+    description?: string | null;
+    steps?: Array<AutomationStepWritable>;
+    connections?: Array<AutomationConnection>;
+    /**
+     * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+     */
+    settings?: {
+        [key: string]: unknown;
+    };
+};
+
+export type UpdateAutomationRequestWritable = {
+    name?: string;
+    description?: string | null;
+    steps?: Array<AutomationStepWritable>;
+    connections?: Array<AutomationConnection>;
+    /**
+     * Re-entry, goal, exits, send window, and the default sender, topic and tracking.
+     */
+    settings?: {
+        [key: string]: unknown;
+    };
 };
 
 export type SubmitFeedbackData = {
@@ -3968,11 +5136,11 @@ export type SubmitFeedbackErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -3980,7 +5148,7 @@ export type SubmitFeedbackErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4054,19 +5222,19 @@ export type ListLogsData = {
 
 export type ListLogsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4090,6 +5258,132 @@ export type ListLogsResponses = {
 
 export type ListLogsResponse = ListLogsResponses[keyof ListLogsResponses];
 
+export type ListRequestLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+        /**
+         * Return requests older than this log id
+         */
+        after?: string;
+        /**
+         * Return requests newer than this log id
+         */
+        before?: string;
+        /**
+         * success (below 400), error (400 and above) or one HTTP status code such as 422
+         */
+        status?: string;
+        method?: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+        /**
+         * An API path such as /v1/emails/:id; ids in it match any id
+         */
+        endpoint?: string;
+        /**
+         * Requests made with this key
+         */
+        api_key_id?: string;
+        /**
+         * Only requests at or after this time
+         */
+        from?: string;
+        /**
+         * Only requests at or before this time
+         */
+        to?: string;
+    };
+    url: '/v1/logs/requests';
+};
+
+export type ListRequestLogsErrors = {
+    /**
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListRequestLogsError = ListRequestLogsErrors[keyof ListRequestLogsErrors];
+
+export type ListRequestLogsResponses = {
+    /**
+     * API requests
+     */
+    200: {
+        object: 'list';
+        has_more: boolean;
+        data: Array<RequestLog>;
+    };
+};
+
+export type ListRequestLogsResponse = ListRequestLogsResponses[keyof ListRequestLogsResponses];
+
+export type GetRequestLogData = {
+    body?: never;
+    path: {
+        /**
+         * Log id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/logs/requests/{id}';
+};
+
+export type GetRequestLogErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetRequestLogError = GetRequestLogErrors[keyof GetRequestLogErrors];
+
+export type GetRequestLogResponses = {
+    /**
+     * The request
+     */
+    200: RequestLogDetail;
+};
+
+export type GetRequestLogResponse = GetRequestLogResponses[keyof GetRequestLogResponses];
+
 export type ListEmailsData = {
     body?: never;
     path?: never;
@@ -4111,6 +5405,10 @@ export type ListEmailsData = {
          */
         to?: string;
         /**
+         * Only emails whose subject contains this text, ignoring case.
+         */
+        subject?: string;
+        /**
          * The email id after which to retrieve more emails. Not returned in the list. Use either after or before, not both.
          */
         after?: string;
@@ -4124,15 +5422,19 @@ export type ListEmailsData = {
 
 export type ListEmailsErrors = {
     /**
-     * Invalid or missing API key
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4171,7 +5473,7 @@ export type SendEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -4179,7 +5481,7 @@ export type SendEmailErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4191,7 +5493,7 @@ export type SendEmailErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4230,7 +5532,7 @@ export type SendEmailBatchErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -4238,7 +5540,7 @@ export type SendEmailBatchErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4254,7 +5556,7 @@ export type SendEmailBatchErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4288,7 +5590,7 @@ export type GetEmailData = {
 
 export type GetEmailErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -4296,7 +5598,7 @@ export type GetEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4319,7 +5621,7 @@ export type GetEmailResponse = GetEmailResponses[keyof GetEmailResponses];
 export type UpdateEmailData = {
     body: {
         /**
-         * New send time in ISO 8601. Must be in the future and within 30 days.
+         * New send time: ISO 8601 or plain English such as "in 2 hours" or "tomorrow at 9am Europe/Sofia" (UTC unless a zone or offset is given). Must be in the future and within 30 days; unreadable text is a 400.
          */
         scheduled_at: string;
     };
@@ -4339,11 +5641,11 @@ export type UpdateEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4355,7 +5657,7 @@ export type UpdateEmailErrors = {
      */
     409: unknown;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4393,11 +5695,11 @@ export type CancelEmailData = {
 
 export type CancelEmailErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4409,7 +5711,7 @@ export type CancelEmailErrors = {
      */
     409: unknown;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4451,11 +5753,11 @@ export type ShareEmailData = {
 
 export type ShareEmailErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4463,7 +5765,7 @@ export type ShareEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4542,15 +5844,15 @@ export type GetEmailMetricsErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4586,7 +5888,7 @@ export type GetEmailMetricsResponses = {
             [key: string]: number;
         };
         /**
-         * One row per combination of the requested dimensions, with the requested metrics. Absent when no dimensions are requested.
+         * One row per combination of the requested dimensions, with the requested metrics, ordered by period, then by domain, email or broadcast id (rows with no domain or broadcast last). Absent when no dimensions are requested.
          */
         data?: Array<{
             /**
@@ -4650,15 +5952,15 @@ export type ListClickedLinksErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4701,15 +6003,27 @@ export type ValidateEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Plan limit reached - upgrade the plan to add more
+     * Prepaid credits cannot cover the extra mailbox checks. The request uses no checks or credits.
      */
-    402: Error;
+    402: {
+        error: string;
+        code: 'insufficient_credits';
+        /**
+         * Total credits needed after applying included checks
+         */
+        credits_needed: number;
+        credit_balance: number;
+        /**
+         * Included mailbox checks left for this team in the current UTC month
+         */
+        included_remaining: number;
+    };
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4721,7 +6035,7 @@ export type ValidateEmailErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4729,9 +6043,16 @@ export type ValidateEmailErrors = {
      */
     500: Error;
     /**
-     * Amazon SES could not answer - retry after the Retry-After header; nothing was charged
+     * Amazon SES could not answer. Retry after the Retry-After header. Nothing was charged.
      */
-    503: Error;
+    503: {
+        error: string;
+        code: 'validation_unavailable';
+        /**
+         * Included mailbox checks left for this team in the current UTC month
+         */
+        included_remaining: number;
+    };
 };
 
 export type ValidateEmailError = ValidateEmailErrors[keyof ValidateEmailErrors];
@@ -4766,15 +6087,27 @@ export type ValidateEmailBatchErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Plan limit reached - upgrade the plan to add more
+     * Prepaid credits cannot cover the extra mailbox checks. The request uses no checks or credits.
      */
-    402: Error;
+    402: {
+        error: string;
+        code: 'insufficient_credits';
+        /**
+         * Total credits needed after applying included checks
+         */
+        credits_needed: number;
+        credit_balance: number;
+        /**
+         * Included mailbox checks left for this team in the current UTC month
+         */
+        included_remaining: number;
+    };
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4786,7 +6119,7 @@ export type ValidateEmailBatchErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4805,6 +6138,53 @@ export type ValidateEmailBatchResponses = {
 };
 
 export type ValidateEmailBatchResponse = ValidateEmailBatchResponses[keyof ValidateEmailBatchResponses];
+
+export type EstimateEmailValidationData = {
+    body: {
+        emails: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/emails/validate/estimate';
+};
+
+export type EstimateEmailValidationErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type EstimateEmailValidationError = EstimateEmailValidationErrors[keyof EstimateEmailValidationErrors];
+
+export type EstimateEmailValidationResponses = {
+    /**
+     * Estimated credits for the distinct addresses in the batch
+     */
+    200: EmailValidationEstimate;
+};
+
+export type EstimateEmailValidationResponse = EstimateEmailValidationResponses[keyof EstimateEmailValidationResponses];
 
 export type ListReceivedEmailsData = {
     body?: never;
@@ -4841,19 +6221,19 @@ export type ListReceivedEmailsData = {
 
 export type ListReceivedEmailsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4897,15 +6277,15 @@ export type MarkReceivedEmailsErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4943,11 +6323,11 @@ export type DeleteReceivedEmailData = {
 
 export type DeleteReceivedEmailErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -4955,7 +6335,7 @@ export type DeleteReceivedEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -4993,11 +6373,11 @@ export type GetReceivedEmailData = {
 
 export type GetReceivedEmailErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5005,7 +6385,7 @@ export type GetReceivedEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5045,11 +6425,11 @@ export type UpdateReceivedEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5057,7 +6437,7 @@ export type UpdateReceivedEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5118,7 +6498,7 @@ export type ReplyToReceivedEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -5126,7 +6506,7 @@ export type ReplyToReceivedEmailErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5146,7 +6526,7 @@ export type ReplyToReceivedEmailErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5182,11 +6562,11 @@ export type ListReceivedEmailAttachmentsData = {
 
 export type ListReceivedEmailAttachmentsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5194,7 +6574,7 @@ export type ListReceivedEmailAttachmentsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5235,11 +6615,11 @@ export type GetReceivedEmailAttachmentData = {
 
 export type GetReceivedEmailAttachmentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5247,7 +6627,7 @@ export type GetReceivedEmailAttachmentErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5286,19 +6666,19 @@ export type ListInboxesData = {
 
 export type ListInboxesErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5352,11 +6732,11 @@ export type CreateInboxErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5368,7 +6748,7 @@ export type CreateInboxErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5402,11 +6782,11 @@ export type DeleteInboxData = {
 
 export type DeleteInboxErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5414,7 +6794,7 @@ export type DeleteInboxErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5452,11 +6832,11 @@ export type GetInboxData = {
 
 export type GetInboxErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5464,7 +6844,7 @@ export type GetInboxErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5505,11 +6885,11 @@ export type UpdateInboxErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5517,7 +6897,7 @@ export type UpdateInboxErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5573,15 +6953,15 @@ export type ListInboxThreadsData = {
 
 export type ListInboxThreadsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5593,7 +6973,7 @@ export type ListInboxThreadsErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5635,11 +7015,11 @@ export type DeleteInboxThreadData = {
 
 export type DeleteInboxThreadErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5647,7 +7027,7 @@ export type DeleteInboxThreadErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5689,11 +7069,11 @@ export type GetInboxThreadData = {
 
 export type GetInboxThreadErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5701,7 +7081,7 @@ export type GetInboxThreadErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5758,11 +7138,11 @@ export type UpdateInboxThreadErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5774,7 +7154,7 @@ export type UpdateInboxThreadErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5822,15 +7202,15 @@ export type ListInboxThreadNotesData = {
 
 export type ListInboxThreadNotesErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5838,7 +7218,7 @@ export type ListInboxThreadNotesErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5886,11 +7266,11 @@ export type CreateInboxThreadNoteErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5902,7 +7282,7 @@ export type CreateInboxThreadNoteErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -5944,11 +7324,11 @@ export type DeleteInboxThreadNoteData = {
 
 export type DeleteInboxThreadNoteErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -5956,7 +7336,7 @@ export type DeleteInboxThreadNoteErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6012,15 +7392,15 @@ export type ListInboxThreadEmailsData = {
 
 export type ListInboxThreadEmailsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6028,7 +7408,7 @@ export type ListInboxThreadEmailsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6074,11 +7454,11 @@ export type GetInboxThreadEmailData = {
 
 export type GetInboxThreadEmailErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6086,7 +7466,7 @@ export type GetInboxThreadEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6160,11 +7540,11 @@ export type ReplyToInboxThreadEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6184,7 +7564,7 @@ export type ReplyToInboxThreadEmailErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6259,11 +7639,11 @@ export type ForwardInboxThreadEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6283,7 +7663,7 @@ export type ForwardInboxThreadEmailErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6317,11 +7697,11 @@ export type ListInboxLabelsData = {
 
 export type ListInboxLabelsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6329,7 +7709,7 @@ export type ListInboxLabelsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6374,11 +7754,11 @@ export type CreateInboxLabelErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6394,7 +7774,7 @@ export type CreateInboxLabelErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6432,11 +7812,11 @@ export type DeleteInboxLabelData = {
 
 export type DeleteInboxLabelErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6444,7 +7824,7 @@ export type DeleteInboxLabelErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6486,11 +7866,11 @@ export type GetInboxLabelData = {
 
 export type GetInboxLabelErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6498,7 +7878,7 @@ export type GetInboxLabelErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6543,11 +7923,11 @@ export type UpdateInboxLabelErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6559,7 +7939,7 @@ export type UpdateInboxLabelErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6606,15 +7986,15 @@ export type ListInboxDraftsData = {
 
 export type ListInboxDraftsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6622,7 +8002,7 @@ export type ListInboxDraftsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6695,11 +8075,11 @@ export type CreateInboxDraftErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6719,7 +8099,7 @@ export type CreateInboxDraftErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6761,11 +8141,11 @@ export type DeleteInboxDraftData = {
 
 export type DeleteInboxDraftErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6777,7 +8157,7 @@ export type DeleteInboxDraftErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6819,11 +8199,11 @@ export type GetInboxDraftData = {
 
 export type GetInboxDraftErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6831,7 +8211,7 @@ export type GetInboxDraftErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6900,11 +8280,11 @@ export type UpdateInboxDraftErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6920,7 +8300,7 @@ export type UpdateInboxDraftErrors = {
      */
     413: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -6962,11 +8342,11 @@ export type GetInboxDraftAttachmentData = {
 
 export type GetInboxDraftAttachmentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -6978,7 +8358,7 @@ export type GetInboxDraftAttachmentErrors = {
      */
     410: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7021,11 +8401,11 @@ export type SendInboxDraftData = {
 
 export type SendInboxDraftErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7041,7 +8421,7 @@ export type SendInboxDraftErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7096,15 +8476,15 @@ export type ListAgentsData = {
 
 export type ListAgentsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7112,7 +8492,7 @@ export type ListAgentsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7179,11 +8559,11 @@ export type CreateAgentErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7199,7 +8579,7 @@ export type CreateAgentErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7242,11 +8622,11 @@ export type DeleteAgentErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7254,7 +8634,7 @@ export type DeleteAgentErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7293,11 +8673,11 @@ export type GetAgentData = {
 
 export type GetAgentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7305,7 +8685,7 @@ export type GetAgentErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7362,11 +8742,11 @@ export type UpdateAgentErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7378,7 +8758,7 @@ export type UpdateAgentErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7416,11 +8796,11 @@ export type RotateAgentKeyErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7432,7 +8812,7 @@ export type RotateAgentKeyErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7622,15 +9002,15 @@ export type DeleteContactsErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7690,15 +9070,15 @@ export type ListContactsData = {
 
 export type ListContactsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7719,7 +9099,57 @@ export type ListContactsResponses = {
 export type ListContactsResponse = ListContactsResponses[keyof ListContactsResponses];
 
 export type CreateContactData = {
-    body: CreateContactRequest | CreateContactBatchRequest;
+    body: CreateContactRequest | CreateContactBatchRequest | {
+        source: 'mailchimp' | 'substack' | 'beehiiv';
+        /**
+         * Provider files with original names. Up to 8 MiB, or 28 MiB of gzip data for background imports.
+         */
+        files: Array<{
+            name: string;
+            /**
+             * CSV text including the header.
+             */
+            csv?: string;
+            /**
+             * Mailchimp ZIP or gzip bytes in standard base64.
+             */
+            base64?: string;
+            /**
+             * Compress each original file separately.
+             */
+            encoding?: 'gzip';
+        }>;
+        /**
+         * Preview provider files without saving. Set false only after reviewing counts and mappings.
+         */
+        preview?: boolean;
+        /**
+         * Required with preview false. Copy the token from the preview for this team and import.
+         */
+        preview_token?: string;
+        /**
+         * Exact column headers mapped to email, first_name, last_name, full_name, status, created_at or skip.
+         */
+        columns?: {
+            [key: string]: 'email' | 'first_name' | 'last_name' | 'full_name' | 'status' | 'created_at' | 'skip';
+        };
+        /**
+         * Only set true after the user explicitly confirms consent for every unknown value mapped to active. This confirmation is audited.
+         */
+        confirm_consent?: boolean;
+        /**
+         * Unknown status values or Mailchimp filenames mapped to active, unsubscribed, bounced or skip.
+         */
+        statuses?: {
+            [key: string]: 'active' | 'unsubscribed' | 'bounced' | 'skip';
+        };
+        trigger_automations?: boolean;
+        segment_ids?: Array<string>;
+        topics?: Array<{
+            id?: string;
+            subscription?: 'opt_in' | 'opt_out';
+        }>;
+    };
     path?: never;
     query?: never;
     url: '/v1/contacts';
@@ -7731,7 +9161,7 @@ export type CreateContactErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -7739,7 +9169,7 @@ export type CreateContactErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7747,7 +9177,11 @@ export type CreateContactErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Import request too large.
+     */
+    413: unknown;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7760,12 +9194,162 @@ export type CreateContactError = CreateContactErrors[keyof CreateContactErrors];
 
 export type CreateContactResponses = {
     /**
-     * Contact created. The bulk form returns the created, updated and skipped contacts as a list.
+     * Import preview with files, column mappings, statuses, issues and summary.
+     */
+    200: {
+        [key: string]: unknown;
+    };
+    /**
+     * Contact created. The bulk form returns the created, updated and skipped contacts as a list. A provider import that runs at once returns { object: "contact_import", summary }.
      */
     201: ContactCreated | ContactBatchCreated;
+    /**
+     * Provider import queued. Poll GET /v1/contacts/imports/{id} for progress.
+     */
+    202: ContactImportJob;
 };
 
 export type CreateContactResponse = CreateContactResponses[keyof CreateContactResponses];
+
+export type ListContactImportsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+        page?: number;
+    };
+    url: '/v1/contacts/imports';
+};
+
+export type ListContactImportsErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListContactImportsError = ListContactImportsErrors[keyof ListContactImportsErrors];
+
+export type ListContactImportsResponses = {
+    /**
+     * Contact imports
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<ContactImportJob>;
+    };
+};
+
+export type ListContactImportsResponse = ListContactImportsResponses[keyof ListContactImportsResponses];
+
+export type GetContactImportData = {
+    body?: never;
+    path: {
+        /**
+         * Import job ID from the 202 response
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/contacts/imports/{id}';
+};
+
+export type GetContactImportErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetContactImportError = GetContactImportErrors[keyof GetContactImportErrors];
+
+export type GetContactImportResponses = {
+    /**
+     * Current progress or final counts
+     */
+    200: ContactImportJob;
+};
+
+export type GetContactImportResponse = GetContactImportResponses[keyof GetContactImportResponses];
+
+export type CancelContactImportData = {
+    body?: never;
+    path: {
+        /**
+         * Import job ID from the 202 response
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/contacts/imports/{id}/cancel';
+};
+
+export type CancelContactImportErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type CancelContactImportError = CancelContactImportErrors[keyof CancelContactImportErrors];
+
+export type CancelContactImportResponses = {
+    /**
+     * Canceled or already finished import
+     */
+    200: ContactImportJob;
+};
+
+export type CancelContactImportResponse = CancelContactImportResponses[keyof CancelContactImportResponses];
 
 export type ExportContactsData = {
     body?: never;
@@ -7789,15 +9373,15 @@ export type ExportContactsData = {
 
 export type ExportContactsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7826,15 +9410,15 @@ export type ListSegmentsData = {
 
 export type ListSegmentsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7867,7 +9451,7 @@ export type CreateSegmentErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -7875,7 +9459,7 @@ export type CreateSegmentErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7883,7 +9467,7 @@ export type CreateSegmentErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7917,11 +9501,11 @@ export type DeleteSegmentData = {
 
 export type DeleteSegmentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7933,7 +9517,7 @@ export type DeleteSegmentErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -7967,11 +9551,11 @@ export type GetSegmentData = {
 
 export type GetSegmentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -7979,7 +9563,7 @@ export type GetSegmentErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8017,11 +9601,11 @@ export type UpdateSegmentErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8033,7 +9617,7 @@ export type UpdateSegmentErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8076,11 +9660,11 @@ export type ListSegmentContactsData = {
 
 export type ListSegmentContactsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8088,7 +9672,7 @@ export type ListSegmentContactsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8122,11 +9706,11 @@ export type DeleteContactData = {
 
 export type DeleteContactErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8134,7 +9718,7 @@ export type DeleteContactErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8168,11 +9752,11 @@ export type GetContactData = {
 
 export type GetContactErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8180,7 +9764,7 @@ export type GetContactErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8218,11 +9802,11 @@ export type UpdateContactErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8230,7 +9814,7 @@ export type UpdateContactErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8250,6 +9834,105 @@ export type UpdateContactResponses = {
 
 export type UpdateContactResponse = UpdateContactResponses[keyof UpdateContactResponses];
 
+export type PreviewSegmentData = {
+    body: SegmentPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/segments/preview';
+};
+
+export type PreviewSegmentErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type PreviewSegmentError = PreviewSegmentErrors[keyof PreviewSegmentErrors];
+
+export type PreviewSegmentResponses = {
+    /**
+     * The count and samples
+     */
+    200: SegmentPreview;
+};
+
+export type PreviewSegmentResponse = PreviewSegmentResponses[keyof PreviewSegmentResponses];
+
+export type RefreshSegmentData = {
+    body?: never;
+    path: {
+        /**
+         * The segment ID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/segments/{id}/refresh';
+};
+
+export type RefreshSegmentErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type RefreshSegmentError = RefreshSegmentErrors[keyof RefreshSegmentErrors];
+
+export type RefreshSegmentResponses = {
+    /**
+     * Refresh started
+     */
+    202: Segment;
+};
+
+export type RefreshSegmentResponse = RefreshSegmentResponses[keyof RefreshSegmentResponses];
+
 export type GetCapabilitiesData = {
     body?: never;
     path?: never;
@@ -8259,11 +9942,11 @@ export type GetCapabilitiesData = {
 
 export type GetCapabilitiesErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8293,7 +9976,7 @@ export type GetCapabilitiesResponses = {
         team_sending_paused?: boolean;
         account: {
             /**
-             * The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
+             * The team's plan: free, starter, growth, scale, scale_500k or scale_1m, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status).
              */
             tier?: string;
             /**
@@ -8334,11 +10017,11 @@ export type GetUsageData = {
 
 export type GetUsageErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8367,11 +10050,11 @@ export type GetAccountActivationData = {
 
 export type GetAccountActivationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8379,7 +10062,7 @@ export type GetAccountActivationErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8431,11 +10114,11 @@ export type RequestFreeTrialErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8451,7 +10134,7 @@ export type RequestFreeTrialErrors = {
      */
     413: unknown;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8489,11 +10172,11 @@ export type RedeemActivationInviteErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8501,7 +10184,7 @@ export type RedeemActivationInviteErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8526,7 +10209,7 @@ export type RedeemActivationInviteResponse = RedeemActivationInviteResponses[key
 
 export type CreateActivationCheckoutData = {
     body: {
-        plan: 'starter' | 'growth' | 'scale';
+        plan: 'starter' | 'growth' | 'scale' | 'scale_500k' | 'scale_1m';
         interval?: 'monthly' | 'yearly';
     };
     path?: never;
@@ -8540,11 +10223,11 @@ export type CreateActivationCheckoutErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8561,7 +10244,7 @@ export type CreateActivationCheckoutErrors = {
         hasSubscription?: boolean;
     };
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8596,15 +10279,15 @@ export type ListTeamMembersData = {
 
 export type ListTeamMembersErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8646,7 +10329,7 @@ export type RemoveTeamMemberErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -8666,7 +10349,7 @@ export type RemoveTeamMemberErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8709,7 +10392,7 @@ export type UpdateTeamMemberErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -8729,7 +10412,7 @@ export type UpdateTeamMemberErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8760,15 +10443,15 @@ export type ListTeamInvitesData = {
 
 export type ListTeamInvitesErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8808,7 +10491,7 @@ export type CreateTeamInviteErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -8824,7 +10507,7 @@ export type CreateTeamInviteErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8858,11 +10541,11 @@ export type RevokeTeamInviteData = {
 
 export type RevokeTeamInviteErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8870,7 +10553,7 @@ export type RevokeTeamInviteErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8906,11 +10589,11 @@ export type GetTeamInviteData = {
 
 export type GetTeamInviteErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8918,7 +10601,7 @@ export type GetTeamInviteErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8938,6 +10621,88 @@ export type GetTeamInviteResponses = {
 
 export type GetTeamInviteResponse = GetTeamInviteResponses[keyof GetTeamInviteResponses];
 
+export type GetSecurityChecksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/security-checks';
+};
+
+export type GetSecurityChecksErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetSecurityChecksError = GetSecurityChecksErrors[keyof GetSecurityChecksErrors];
+
+export type GetSecurityChecksResponses = {
+    /**
+     * The latest checks
+     */
+    200: SecurityChecks;
+};
+
+export type GetSecurityChecksResponse = GetSecurityChecksResponses[keyof GetSecurityChecksResponses];
+
+export type RunSecurityChecksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/security-checks/run';
+};
+
+export type RunSecurityChecksErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type RunSecurityChecksError = RunSecurityChecksErrors[keyof RunSecurityChecksErrors];
+
+export type RunSecurityChecksResponses = {
+    /**
+     * The new checks
+     */
+    200: SecurityChecks;
+};
+
+export type RunSecurityChecksResponse = RunSecurityChecksResponses[keyof RunSecurityChecksResponses];
+
 export type GetBillingData = {
     body?: never;
     path?: never;
@@ -8947,11 +10712,11 @@ export type GetBillingData = {
 
 export type GetBillingErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -8959,7 +10724,7 @@ export type GetBillingErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -8988,7 +10753,7 @@ export type CreateBillingCheckoutData = {
         /**
          * The plan to move to
          */
-        plan: 'starter' | 'growth' | 'scale';
+        plan: 'starter' | 'growth' | 'scale' | 'scale_500k' | 'scale_1m';
         /**
          * Defaults to the subscription's current interval, or monthly without one. Required when the subscription is on a price with no known interval.
          */
@@ -9005,11 +10770,11 @@ export type CreateBillingCheckoutErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9017,7 +10782,7 @@ export type CreateBillingCheckoutErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9059,11 +10824,11 @@ export type CreateBillingPortalSessionErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9071,7 +10836,7 @@ export type CreateBillingPortalSessionErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9117,15 +10882,15 @@ export type ListBillingInvoicesData = {
 
 export type ListBillingInvoicesErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9133,7 +10898,7 @@ export type ListBillingInvoicesErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9175,11 +10940,11 @@ export type ListContactSegmentsData = {
 
 export type ListContactSegmentsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9187,7 +10952,7 @@ export type ListContactSegmentsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9227,11 +10992,11 @@ export type RemoveContactFromSegmentData = {
 
 export type RemoveContactFromSegmentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9239,7 +11004,7 @@ export type RemoveContactFromSegmentErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9279,11 +11044,11 @@ export type AddContactToSegmentData = {
 
 export type AddContactToSegmentErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9291,7 +11056,7 @@ export type AddContactToSegmentErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9327,11 +11092,11 @@ export type ListContactTopicsData = {
 
 export type ListContactTopicsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9339,7 +11104,7 @@ export type ListContactTopicsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9377,11 +11142,11 @@ export type UpdateContactTopicsErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9389,7 +11154,7 @@ export type UpdateContactTopicsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9424,15 +11189,15 @@ export type ListTopicsData = {
 
 export type ListTopicsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9465,11 +11230,11 @@ export type CreateTopicErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9477,7 +11242,7 @@ export type CreateTopicErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9511,11 +11276,11 @@ export type DeleteTopicData = {
 
 export type DeleteTopicErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9527,7 +11292,7 @@ export type DeleteTopicErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9561,11 +11326,11 @@ export type GetTopicData = {
 
 export type GetTopicErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9573,7 +11338,7 @@ export type GetTopicErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9611,11 +11376,11 @@ export type UpdateTopicErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9627,7 +11392,7 @@ export type UpdateTopicErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9674,15 +11439,15 @@ export type ListEventsData = {
 
 export type ListEventsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9690,7 +11455,7 @@ export type ListEventsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9733,7 +11498,7 @@ export type CreateEventErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -9741,7 +11506,7 @@ export type CreateEventErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9753,7 +11518,7 @@ export type CreateEventErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9795,7 +11560,7 @@ export type SendEventErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -9803,7 +11568,7 @@ export type SendEventErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9815,7 +11580,7 @@ export type SendEventErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9857,15 +11622,15 @@ export type ListAutomationsData = {
 
 export type ListAutomationsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9873,7 +11638,7 @@ export type ListAutomationsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9898,7 +11663,7 @@ export type ListAutomationsResponses = {
 export type ListAutomationsResponse = ListAutomationsResponses[keyof ListAutomationsResponses];
 
 export type CreateAutomationData = {
-    body: CreateAutomationRequest;
+    body: CreateAutomationRequestWritable;
     path?: never;
     query?: never;
     url: '/v1/automations';
@@ -9910,11 +11675,11 @@ export type CreateAutomationErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9926,11 +11691,15 @@ export type CreateAutomationErrors = {
      */
     409: Error;
     /**
+     * Payload too large - over a size limit
+     */
+    413: Error;
+    /**
      * The request is well formed but cannot be carried out in the current state, for example an unpublished template
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -9964,11 +11733,11 @@ export type DeleteAutomationData = {
 
 export type DeleteAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -9980,7 +11749,7 @@ export type DeleteAutomationErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10018,11 +11787,11 @@ export type GetAutomationData = {
 
 export type GetAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10030,7 +11799,7 @@ export type GetAutomationErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10051,7 +11820,7 @@ export type GetAutomationResponses = {
 export type GetAutomationResponse = GetAutomationResponses[keyof GetAutomationResponses];
 
 export type UpdateAutomationData = {
-    body: UpdateAutomationRequest;
+    body: UpdateAutomationRequestWritable;
     path: {
         /**
          * The automation id
@@ -10068,11 +11837,11 @@ export type UpdateAutomationErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10084,11 +11853,15 @@ export type UpdateAutomationErrors = {
      */
     409: Error;
     /**
+     * Payload too large - over a size limit
+     */
+    413: Error;
+    /**
      * The request is well formed but cannot be carried out in the current state, for example an unpublished template
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10122,11 +11895,11 @@ export type PublishAutomationData = {
 
 export type PublishAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10142,7 +11915,7 @@ export type PublishAutomationErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10176,7 +11949,7 @@ export type ActivateAutomationData = {
 
 export type ActivateAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -10184,7 +11957,7 @@ export type ActivateAutomationErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10200,7 +11973,7 @@ export type ActivateAutomationErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10234,11 +12007,11 @@ export type PauseAutomationData = {
 
 export type PauseAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10250,7 +12023,7 @@ export type PauseAutomationErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10284,7 +12057,7 @@ export type ResumeAutomationData = {
 
 export type ResumeAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -10292,7 +12065,7 @@ export type ResumeAutomationErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10308,7 +12081,7 @@ export type ResumeAutomationErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10342,11 +12115,11 @@ export type ArchiveAutomationData = {
 
 export type ArchiveAutomationErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10358,7 +12131,7 @@ export type ArchiveAutomationErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10378,12 +12151,77 @@ export type ArchiveAutomationResponses = {
 
 export type ArchiveAutomationResponse = ArchiveAutomationResponses[keyof ArchiveAutomationResponses];
 
+export type DuplicateAutomationData = {
+    body?: {
+        /**
+         * The copy's name
+         */
+        name?: string;
+    };
+    path: {
+        /**
+         * The automation id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/automations/{id}/duplicate';
+};
+
+export type DuplicateAutomationErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type DuplicateAutomationError = DuplicateAutomationErrors[keyof DuplicateAutomationErrors];
+
+export type DuplicateAutomationResponses = {
+    /**
+     * The new draft
+     */
+    201: Automation;
+};
+
+export type DuplicateAutomationResponse = DuplicateAutomationResponses[keyof DuplicateAutomationResponses];
+
 export type SendAutomationStepTestData = {
     body: {
         /**
          * A team member's address
          */
         to: string;
+    };
+    headers?: {
+        /**
+         * Up to 255 characters are used. Retry the same step and recipient within 24 hours to get the first email id. Reusing the key for another request returns 409.
+         */
+        'Idempotency-Key'?: string;
     };
     path: {
         /**
@@ -10405,7 +12243,7 @@ export type SendAutomationStepTestErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -10413,7 +12251,7 @@ export type SendAutomationStepTestErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10421,11 +12259,19 @@ export type SendAutomationStepTestErrors = {
      */
     404: Error;
     /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Payload too large - over a size limit
+     */
+    413: Error;
+    /**
      * The request is well formed but cannot be carried out in the current state, for example an unpublished template
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10480,11 +12326,11 @@ export type GetAutomationMetricsErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10492,7 +12338,7 @@ export type GetAutomationMetricsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10535,15 +12381,15 @@ export type ListAutomationRunsData = {
 
 export type ListAutomationRunsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10551,7 +12397,7 @@ export type ListAutomationRunsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10593,7 +12439,7 @@ export type StartAutomationRunErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -10601,7 +12447,7 @@ export type StartAutomationRunErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10613,11 +12459,15 @@ export type StartAutomationRunErrors = {
      */
     409: Error;
     /**
+     * Payload too large - over a size limit
+     */
+    413: Error;
+    /**
      * The request is well formed but cannot be carried out in the current state, for example an unpublished template
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10655,11 +12505,11 @@ export type GetAutomationRunData = {
 
 export type GetAutomationRunErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10667,7 +12517,7 @@ export type GetAutomationRunErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10705,11 +12555,11 @@ export type CancelAutomationRunData = {
 
 export type CancelAutomationRunErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10721,7 +12571,7 @@ export type CancelAutomationRunErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10756,15 +12606,15 @@ export type AddSuppressionsBatchErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10802,15 +12652,15 @@ export type RemoveSuppressionsBatchErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10848,21 +12698,25 @@ export type ListSuppressionsData = {
          * Number of suppressions to return
          */
         limit?: number;
+        /**
+         * 1-based page number. has_more says if a next page exists.
+         */
+        page?: number;
     };
     url: '/v1/suppressions';
 };
 
 export type ListSuppressionsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10895,15 +12749,15 @@ export type CreateSuppressionErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10937,11 +12791,11 @@ export type DeleteSuppressionData = {
 
 export type DeleteSuppressionErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10949,7 +12803,7 @@ export type DeleteSuppressionErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -10983,11 +12837,11 @@ export type GetSuppressionData = {
 
 export type GetSuppressionErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -10995,7 +12849,7 @@ export type GetSuppressionErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11031,21 +12885,29 @@ export type ListBroadcastsData = {
          * false leaves archived broadcasts out, true lists only archived ones, all lists both
          */
         archived?: 'false' | 'true' | 'all';
+        /**
+         * Page size. A value outside 1 to 100 is moved to the nearest end; one that is not a number gives the default.
+         */
+        limit?: number;
+        /**
+         * 1-based page number. This list pages by offset, not by after/before cursors: has_more says if a next page exists, and filtered_total counts every match.
+         */
+        page?: number;
     };
     url: '/v1/broadcasts';
 };
 
 export type ListBroadcastsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11078,15 +12940,15 @@ export type CreateBroadcastErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11124,11 +12986,11 @@ export type DeleteBroadcastErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11136,7 +12998,7 @@ export type DeleteBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11170,11 +13032,11 @@ export type GetBroadcastData = {
 
 export type GetBroadcastErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11182,7 +13044,7 @@ export type GetBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11220,11 +13082,11 @@ export type UpdateBroadcastErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11232,7 +13094,11 @@ export type UpdateBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11270,11 +13136,11 @@ export type GetBroadcastAudienceData = {
 
 export type GetBroadcastAudienceErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11282,7 +13148,7 @@ export type GetBroadcastAudienceErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11337,15 +13203,15 @@ export type ListBroadcastRecipientsData = {
 
 export type ListBroadcastRecipientsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11353,7 +13219,7 @@ export type ListBroadcastRecipientsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11415,7 +13281,12 @@ export type ListBroadcastClickedLinksResponses = {
 export type ListBroadcastClickedLinksResponse = ListBroadcastClickedLinksResponses[keyof ListBroadcastClickedLinksResponses];
 
 export type DuplicateBroadcastData = {
-    body?: never;
+    body?: {
+        /**
+         * Name for the copy. It is trimmed, and cut to 200 characters if longer. Left out, empty or not a string: the original's name with " (copy)" appended.
+         */
+        name?: string;
+    };
     path: {
         /**
          * The broadcast ID to copy
@@ -11428,10 +13299,28 @@ export type DuplicateBroadcastData = {
 
 export type DuplicateBroadcastErrors = {
     /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
      * Broadcast not found
      */
     404: unknown;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
 };
+
+export type DuplicateBroadcastError = DuplicateBroadcastErrors[keyof DuplicateBroadcastErrors];
 
 export type DuplicateBroadcastResponses = {
     /**
@@ -11446,6 +13335,9 @@ export type DuplicateBroadcastResponse = DuplicateBroadcastResponses[keyof Dupli
 
 export type SendBroadcastData = {
     body?: {
+        /**
+         * Send later, up to 30 days ahead: ISO 8601 or plain English such as "in 2 hours" or "tomorrow at 9am Europe/Sofia" (UTC unless a zone or offset is given). Unreadable text is a 400.
+         */
         scheduled_at?: string;
         /**
          * Not in Resend. Spread the send evenly over this many minutes from the send time (or scheduled_at): recipient i of N goes out at start + i * window / N. 0 sends to everyone at once. 15 to 4320 (72 hours). Useful on a new sending domain or during the first week's warm-up, where each hour of the window must fit the hourly cap; the daily cap still counts the whole send. Left out, the broadcast's saved send_over_minutes applies; given, it is saved on the broadcast. The window must end within 30 days.
@@ -11468,7 +13360,7 @@ export type SendBroadcastErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -11476,7 +13368,7 @@ export type SendBroadcastErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11484,7 +13376,7 @@ export type SendBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11522,11 +13414,11 @@ export type CancelBroadcastErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11534,7 +13426,7 @@ export type CancelBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11572,11 +13464,11 @@ export type ArchiveBroadcastErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11584,7 +13476,7 @@ export type ArchiveBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11618,11 +13510,11 @@ export type UnarchiveBroadcastData = {
 
 export type UnarchiveBroadcastErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11630,7 +13522,7 @@ export type UnarchiveBroadcastErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11670,7 +13562,7 @@ export type SendBroadcastTestErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -11678,7 +13570,7 @@ export type SendBroadcastTestErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -11690,7 +13582,7 @@ export type SendBroadcastTestErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -11737,21 +13629,25 @@ export type ListTemplatesData = {
          * Not in Resend. Search name, alias and subject.
          */
         q?: string;
+        /**
+         * Not in Resend. Only templates in this folder, or none for templates in no folder. An unknown folder answers 404.
+         */
+        folder_id?: string;
     };
     url: '/v1/templates';
 };
 
 export type ListTemplatesErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
      */
     400: TemplateError;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
     /**
@@ -11759,7 +13655,7 @@ export type ListTemplatesErrors = {
      */
     404: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -11792,13 +13688,17 @@ export type CreateTemplateErrors = {
      */
     400: TemplateError;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
+    /**
+     * Resource not found
+     */
+    404: TemplateError;
     /**
      * Conflict - the resource already exists or changed meanwhile
      */
@@ -11808,7 +13708,7 @@ export type CreateTemplateErrors = {
      */
     422: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -11842,11 +13742,11 @@ export type DeleteTemplateData = {
 
 export type DeleteTemplateErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
     /**
@@ -11854,7 +13754,11 @@ export type DeleteTemplateErrors = {
      */
     404: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: TemplateError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -11888,11 +13792,11 @@ export type GetTemplateData = {
 
 export type GetTemplateErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
     /**
@@ -11900,7 +13804,7 @@ export type GetTemplateErrors = {
      */
     404: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -11938,11 +13842,11 @@ export type UpdateTemplateErrors = {
      */
     400: TemplateError;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
     /**
@@ -11954,7 +13858,7 @@ export type UpdateTemplateErrors = {
      */
     409: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -11993,11 +13897,11 @@ export type PublishTemplateData = {
 
 export type PublishTemplateErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
     /**
@@ -12013,7 +13917,7 @@ export type PublishTemplateErrors = {
      */
     422: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -12047,11 +13951,11 @@ export type DuplicateTemplateData = {
 
 export type DuplicateTemplateErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: TemplateError;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: TemplateError;
     /**
@@ -12063,7 +13967,7 @@ export type DuplicateTemplateErrors = {
      */
     422: TemplateError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: TemplateError;
     /**
@@ -12083,6 +13987,238 @@ export type DuplicateTemplateResponses = {
 
 export type DuplicateTemplateResponse = DuplicateTemplateResponses[keyof DuplicateTemplateResponses];
 
+export type ListTemplateFoldersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/template-folders';
+};
+
+export type ListTemplateFoldersErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: TemplateError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: TemplateError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: TemplateError;
+    /**
+     * Internal server error
+     */
+    500: TemplateError;
+};
+
+export type ListTemplateFoldersError = ListTemplateFoldersErrors[keyof ListTemplateFoldersErrors];
+
+export type ListTemplateFoldersResponses = {
+    /**
+     * The team's template folders
+     */
+    200: TemplateFolderList;
+};
+
+export type ListTemplateFoldersResponse = ListTemplateFoldersResponses[keyof ListTemplateFoldersResponses];
+
+export type CreateTemplateFolderData = {
+    body: TemplateFolderRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/template-folders';
+};
+
+export type CreateTemplateFolderErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: TemplateError;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: TemplateError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: TemplateError;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: TemplateError;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: TemplateError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: TemplateError;
+    /**
+     * Internal server error
+     */
+    500: TemplateError;
+};
+
+export type CreateTemplateFolderError = CreateTemplateFolderErrors[keyof CreateTemplateFolderErrors];
+
+export type CreateTemplateFolderResponses = {
+    /**
+     * Folder created
+     */
+    201: TemplateFolder;
+};
+
+export type CreateTemplateFolderResponse = CreateTemplateFolderResponses[keyof CreateTemplateFolderResponses];
+
+export type DeleteTemplateFolderData = {
+    body?: never;
+    path: {
+        /**
+         * The folder id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/template-folders/{id}';
+};
+
+export type DeleteTemplateFolderErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: TemplateError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: TemplateError;
+    /**
+     * Resource not found
+     */
+    404: TemplateError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: TemplateError;
+    /**
+     * Internal server error
+     */
+    500: TemplateError;
+};
+
+export type DeleteTemplateFolderError = DeleteTemplateFolderErrors[keyof DeleteTemplateFolderErrors];
+
+export type DeleteTemplateFolderResponses = {
+    /**
+     * Folder removed
+     */
+    200: TemplateFolderDeleted;
+};
+
+export type DeleteTemplateFolderResponse = DeleteTemplateFolderResponses[keyof DeleteTemplateFolderResponses];
+
+export type GetTemplateFolderData = {
+    body?: never;
+    path: {
+        /**
+         * The folder id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/template-folders/{id}';
+};
+
+export type GetTemplateFolderErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: TemplateError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: TemplateError;
+    /**
+     * Resource not found
+     */
+    404: TemplateError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: TemplateError;
+    /**
+     * Internal server error
+     */
+    500: TemplateError;
+};
+
+export type GetTemplateFolderError = GetTemplateFolderErrors[keyof GetTemplateFolderErrors];
+
+export type GetTemplateFolderResponses = {
+    /**
+     * The folder
+     */
+    200: TemplateFolder;
+};
+
+export type GetTemplateFolderResponse = GetTemplateFolderResponses[keyof GetTemplateFolderResponses];
+
+export type UpdateTemplateFolderData = {
+    body: TemplateFolderRequest;
+    path: {
+        /**
+         * The folder id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/template-folders/{id}';
+};
+
+export type UpdateTemplateFolderErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: TemplateError;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: TemplateError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: TemplateError;
+    /**
+     * Resource not found
+     */
+    404: TemplateError;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: TemplateError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: TemplateError;
+    /**
+     * Internal server error
+     */
+    500: TemplateError;
+};
+
+export type UpdateTemplateFolderError = UpdateTemplateFolderErrors[keyof UpdateTemplateFolderErrors];
+
+export type UpdateTemplateFolderResponses = {
+    /**
+     * Folder renamed
+     */
+    200: TemplateFolder;
+};
+
+export type UpdateTemplateFolderResponse = UpdateTemplateFolderResponses[keyof UpdateTemplateFolderResponses];
+
 export type ListDomainsData = {
     body?: never;
     path?: never;
@@ -12092,11 +14228,11 @@ export type ListDomainsData = {
 
 export type ListDomainsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12133,7 +14269,7 @@ export type AddDomainErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12141,7 +14277,7 @@ export type AddDomainErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -12157,13 +14293,17 @@ export type AddDomainErrors = {
         allowed_regions: Array<string>;
     };
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
      * Internal server error
      */
     500: Error;
+    /**
+     * Stripe could not be reached - retry shortly
+     */
+    503: Error;
 };
 
 export type AddDomainError = AddDomainErrors[keyof AddDomainErrors];
@@ -12191,11 +14331,11 @@ export type DeleteDomainData = {
 
 export type DeleteDomainErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -12203,7 +14343,7 @@ export type DeleteDomainErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12243,7 +14383,7 @@ export type GetDomainData = {
 
 export type GetDomainErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12251,7 +14391,7 @@ export type GetDomainErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12273,6 +14413,18 @@ export type GetDomainResponse = GetDomainResponses[keyof GetDomainResponses];
 
 export type UpdateDomainReceivingData = {
     body: {
+        /**
+         * Add an open pixel to emails from this domain. On for new domains.
+         */
+        open_tracking?: boolean;
+        /**
+         * Rewrite links to record clicks. On for new domains.
+         */
+        click_tracking?: boolean;
+        /**
+         * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+         */
+        transactional_tracking?: boolean;
         receiving_enabled?: boolean;
         /**
          * Email bounce and complaint copies to the Return-Path address. Off for new domains.
@@ -12295,7 +14447,7 @@ export type UpdateDomainReceivingErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12303,7 +14455,7 @@ export type UpdateDomainReceivingErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -12322,7 +14474,7 @@ export type UpdateDomainReceivingErrors = {
         code: 'inbound_region_not_available';
     };
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12343,11 +14495,23 @@ export type UpdateDomainReceivingError = UpdateDomainReceivingErrors[keyof Updat
 
 export type UpdateDomainReceivingResponses = {
     /**
-     * The settings that were changed
+     * All three tracking settings after a tracking change, or the receiving or feedback setting that changed.
      */
     200: {
         id?: string;
         receiving?: DomainReceiving;
+        /**
+         * Add an open pixel to emails from this domain. On for new domains.
+         */
+        open_tracking?: boolean;
+        /**
+         * Rewrite links to record clicks. On for new domains.
+         */
+        click_tracking?: boolean;
+        /**
+         * Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence.
+         */
+        transactional_tracking?: boolean;
         /**
          * Present when feedback_forwarding was sent
          */
@@ -12372,11 +14536,11 @@ export type GetDomainClaimRecordErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -12427,7 +14591,7 @@ export type ClaimDomainErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12435,7 +14599,7 @@ export type ClaimDomainErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -12451,7 +14615,7 @@ export type ClaimDomainErrors = {
      */
     422: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12495,7 +14659,7 @@ export type VerifyDomainData = {
 
 export type VerifyDomainErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12503,7 +14667,7 @@ export type VerifyDomainErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12540,6 +14704,356 @@ export type VerifyDomainResponses = {
 
 export type VerifyDomainResponse = VerifyDomainResponses[keyof VerifyDomainResponses];
 
+export type ListForwardingRulesData = {
+    body?: never;
+    path: {
+        /**
+         * The domain ID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/domains/{id}/forwarding-rules';
+};
+
+export type ListForwardingRulesErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListForwardingRulesError = ListForwardingRulesErrors[keyof ListForwardingRulesErrors];
+
+export type ListForwardingRulesResponses = {
+    /**
+     * Forwarding rules
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<ForwardingRule>;
+    };
+};
+
+export type ListForwardingRulesResponse = ListForwardingRulesResponses[keyof ListForwardingRulesResponses];
+
+export type CreateForwardingRuleData = {
+    body: {
+        /**
+         * The part before the @; empty or * for every address on the domain
+         */
+        local_part?: string;
+        /**
+         * The full list. A destination on a domain that receives mail on SMTPfast is refused.
+         */
+        destinations: Array<string>;
+        enabled?: boolean;
+    };
+    path: {
+        /**
+         * The domain ID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/domains/{id}/forwarding-rules';
+};
+
+export type CreateForwardingRuleErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type CreateForwardingRuleError = CreateForwardingRuleErrors[keyof CreateForwardingRuleErrors];
+
+export type CreateForwardingRuleResponses = {
+    /**
+     * The new rule
+     */
+    201: ForwardingRule;
+};
+
+export type CreateForwardingRuleResponse = CreateForwardingRuleResponses[keyof CreateForwardingRuleResponses];
+
+export type DeleteForwardingRuleData = {
+    body?: never;
+    path: {
+        /**
+         * The domain ID
+         */
+        id: string;
+        /**
+         * The forwarding rule ID
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/v1/domains/{id}/forwarding-rules/{rule_id}';
+};
+
+export type DeleteForwardingRuleErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type DeleteForwardingRuleError = DeleteForwardingRuleErrors[keyof DeleteForwardingRuleErrors];
+
+export type DeleteForwardingRuleResponses = {
+    /**
+     * Deleted
+     */
+    200: {
+        object?: string;
+        id?: string;
+        deleted?: boolean;
+    };
+};
+
+export type DeleteForwardingRuleResponse = DeleteForwardingRuleResponses[keyof DeleteForwardingRuleResponses];
+
+export type GetForwardingRuleData = {
+    body?: never;
+    path: {
+        /**
+         * The domain ID
+         */
+        id: string;
+        /**
+         * The forwarding rule ID
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/v1/domains/{id}/forwarding-rules/{rule_id}';
+};
+
+export type GetForwardingRuleErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetForwardingRuleError = GetForwardingRuleErrors[keyof GetForwardingRuleErrors];
+
+export type GetForwardingRuleResponses = {
+    /**
+     * The rule
+     */
+    200: ForwardingRule;
+};
+
+export type GetForwardingRuleResponse = GetForwardingRuleResponses[keyof GetForwardingRuleResponses];
+
+export type UpdateForwardingRuleData = {
+    body: {
+        /**
+         * The part before the @; empty or * for every address on the domain
+         */
+        local_part?: string;
+        /**
+         * The full list. A destination on a domain that receives mail on SMTPfast is refused.
+         */
+        destinations?: Array<string>;
+        enabled?: boolean;
+    };
+    path: {
+        /**
+         * The domain ID
+         */
+        id: string;
+        /**
+         * The forwarding rule ID
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/v1/domains/{id}/forwarding-rules/{rule_id}';
+};
+
+export type UpdateForwardingRuleErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type UpdateForwardingRuleError = UpdateForwardingRuleErrors[keyof UpdateForwardingRuleErrors];
+
+export type UpdateForwardingRuleResponses = {
+    /**
+     * The updated rule
+     */
+    200: ForwardingRule;
+};
+
+export type UpdateForwardingRuleResponse = UpdateForwardingRuleResponses[keyof UpdateForwardingRuleResponses];
+
+export type ResendForwardingConfirmationData = {
+    body?: never;
+    path: {
+        /**
+         * The domain ID
+         */
+        id: string;
+        /**
+         * The forwarding rule ID
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/v1/domains/{id}/forwarding-rules/{rule_id}/resend-confirmation';
+};
+
+export type ResendForwardingConfirmationErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ResendForwardingConfirmationError = ResendForwardingConfirmationErrors[keyof ResendForwardingConfirmationErrors];
+
+export type ResendForwardingConfirmationResponses = {
+    /**
+     * What happened for each destination
+     */
+    200: {
+        object?: string;
+        data?: Array<{
+            email?: string;
+            result?: 'sent' | 'confirmed' | 'declined' | 'too_soon' | 'limited' | 'suppressed' | 'unavailable' | 'missing';
+        }>;
+    };
+};
+
+export type ResendForwardingConfirmationResponse = ResendForwardingConfirmationResponses[keyof ResendForwardingConfirmationResponses];
+
 export type ListApiKeysData = {
     body?: never;
     path?: never;
@@ -12549,11 +15063,11 @@ export type ListApiKeysData = {
 
 export type ListApiKeysErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12590,7 +15104,7 @@ export type CreateApiKeyErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12603,7 +15117,7 @@ export type CreateApiKeyErrors = {
         fields?: Array<string>;
     };
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12641,7 +15155,7 @@ export type RevokeApiKeyErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12658,7 +15172,7 @@ export type RevokeApiKeyErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12715,6 +15229,10 @@ export type UpdateApiKeyData = {
          * Addresses and @domain entries the key may send to. null: anyone.
          */
         allowed_recipients?: Array<string> | null;
+        /**
+         * Resend's domain_id: the id of one of the team's domains. The key sends only from addresses at exactly that domain (other From domains get 403 key_restricted). It is a sending key: routes needing form:write or contact:write, broadcasts and automations are refused to it. null: any verified domain.
+         */
+        domain_id?: string | null;
     };
     path: {
         /**
@@ -12732,7 +15250,7 @@ export type UpdateApiKeyErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -12749,7 +15267,7 @@ export type UpdateApiKeyErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12795,7 +15313,7 @@ export type CreateCliDeviceCodeErrors = {
      */
     400: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12859,7 +15377,7 @@ export type ExchangeCliDeviceCodeErrors = {
         interval?: number;
     };
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -12918,11 +15436,11 @@ export type StartCliSignupErrors = {
      */
     400: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13073,11 +15591,11 @@ export type ListWebhooksData = {
 
 export type ListWebhooksErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13114,7 +15632,7 @@ export type CreateWebhookErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -13122,11 +15640,11 @@ export type CreateWebhookErrors = {
      */
     402: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13248,7 +15766,7 @@ export type UpdateWebhookErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -13256,7 +15774,7 @@ export type UpdateWebhookErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13290,7 +15808,7 @@ export type TestWebhookData = {
 
 export type TestWebhookErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
@@ -13298,7 +15816,7 @@ export type TestWebhookErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13350,15 +15868,15 @@ export type ListWebhookDeliveriesData = {
 
 export type ListWebhookDeliveriesErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13366,7 +15884,7 @@ export type ListWebhookDeliveriesErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13408,11 +15926,11 @@ export type GetWebhookDeliveryData = {
 
 export type GetWebhookDeliveryErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13420,7 +15938,7 @@ export type GetWebhookDeliveryErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13463,11 +15981,11 @@ export type RetryWebhookDeliveryData = {
 
 export type RetryWebhookDeliveryErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13479,7 +15997,7 @@ export type RetryWebhookDeliveryErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13530,15 +16048,15 @@ export type ListWebhookEventsData = {
 
 export type ListWebhookEventsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13546,7 +16064,7 @@ export type ListWebhookEventsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13588,11 +16106,11 @@ export type GetWebhookEventData = {
 
 export type GetWebhookEventErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13600,7 +16118,7 @@ export type GetWebhookEventErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13632,17 +16150,30 @@ export type ListWebhookEventAttemptsData = {
          */
         event_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Page size, 1 to 100 (default 20)
+         */
+        limit?: number;
+        /**
+         * An attempt id: the attempts after it
+         */
+        after?: string;
+    };
     url: '/v1/webhooks/{id}/events/{event_id}/attempts';
 };
 
 export type ListWebhookEventAttemptsErrors = {
     /**
-     * Invalid or missing API key
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13650,7 +16181,7 @@ export type ListWebhookEventAttemptsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13698,11 +16229,11 @@ export type ReplayWebhookEventData = {
 
 export type ReplayWebhookEventErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13714,7 +16245,7 @@ export type ReplayWebhookEventErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13753,11 +16284,11 @@ export type RotateWebhookSigningSecretData = {
 
 export type RotateWebhookSigningSecretErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13765,7 +16296,7 @@ export type RotateWebhookSigningSecretErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13798,15 +16329,15 @@ export type ListSignupFormsData = {
 
 export type ListSignupFormsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13839,15 +16370,15 @@ export type CreateSignupFormErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13881,11 +16412,11 @@ export type StartCloudflareDomainConnectData = {
 
 export type StartCloudflareDomainConnectErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13897,7 +16428,7 @@ export type StartCloudflareDomainConnectErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13933,11 +16464,11 @@ export type StartCloudflareInboundDomainConnectData = {
 
 export type StartCloudflareInboundDomainConnectErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -13949,7 +16480,7 @@ export type StartCloudflareInboundDomainConnectErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -13980,15 +16511,15 @@ export type ListLinkDomainsData = {
 
 export type ListLinkDomainsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14021,11 +16552,11 @@ export type CreateLinkDomainErrors = {
      */
     400: LinkDomainError;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: LinkDomainError;
     /**
@@ -14037,7 +16568,7 @@ export type CreateLinkDomainErrors = {
      */
     422: LinkDomainError;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14079,11 +16610,11 @@ export type DeleteLinkDomainData = {
 
 export type DeleteLinkDomainErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14091,7 +16622,7 @@ export type DeleteLinkDomainErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14125,11 +16656,11 @@ export type GetLinkDomainData = {
 
 export type GetLinkDomainErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14137,7 +16668,7 @@ export type GetLinkDomainErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14171,11 +16702,11 @@ export type GetLinkDomainDomainConnectData = {
 
 export type GetLinkDomainDomainConnectErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14183,7 +16714,7 @@ export type GetLinkDomainDomainConnectErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14217,11 +16748,11 @@ export type StartLinkDomainDomainConnectData = {
 
 export type StartLinkDomainDomainConnectErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14233,7 +16764,7 @@ export type StartLinkDomainDomainConnectErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14267,11 +16798,11 @@ export type RefreshLinkDomainData = {
 
 export type RefreshLinkDomainErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14279,7 +16810,7 @@ export type RefreshLinkDomainErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14333,11 +16864,11 @@ export type PreviewFormWelcomeEmailErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14345,7 +16876,7 @@ export type PreviewFormWelcomeEmailErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14381,11 +16912,11 @@ export type DeleteSignupFormData = {
 
 export type DeleteSignupFormErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14397,7 +16928,7 @@ export type DeleteSignupFormErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14431,11 +16962,11 @@ export type GetSignupFormData = {
 
 export type GetSignupFormErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14443,7 +16974,7 @@ export type GetSignupFormErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14481,11 +17012,11 @@ export type UpdateSignupFormErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14493,7 +17024,7 @@ export type UpdateSignupFormErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14533,15 +17064,15 @@ export type ListFormSubmissionsData = {
 
 export type ListFormSubmissionsErrors = {
     /**
-     * Bad request - check your payload
+     * Bad request, or code invalid_cursor when after is not the id of an item in this list
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14549,7 +17080,7 @@ export type ListFormSubmissionsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14594,11 +17125,11 @@ export type ListPendingSignupsData = {
 
 export type ListPendingSignupsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14606,7 +17137,7 @@ export type ListPendingSignupsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14645,11 +17176,11 @@ export type ApproveAllPendingSignupsData = {
 
 export type ApproveAllPendingSignupsErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14657,7 +17188,7 @@ export type ApproveAllPendingSignupsErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14702,11 +17233,11 @@ export type RemovePendingSignupData = {
 
 export type RemovePendingSignupErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14714,7 +17245,7 @@ export type RemovePendingSignupErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14754,11 +17285,11 @@ export type ApprovePendingSignupData = {
 
 export type ApprovePendingSignupErrors = {
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14770,7 +17301,7 @@ export type ApprovePendingSignupErrors = {
      */
     409: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14817,11 +17348,11 @@ export type GetAnalyticsErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14859,11 +17390,11 @@ export type GetDeliverabilityErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14871,7 +17402,7 @@ export type GetDeliverabilityErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14895,6 +17426,203 @@ export type GetDeliverabilityResponses = {
 
 export type GetDeliverabilityResponse = GetDeliverabilityResponses[keyof GetDeliverabilityResponses];
 
+export type ListPlacementTestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Number of tests to return.
+         */
+        limit?: number;
+        /**
+         * Return tests created before this test id (older). Cannot be used with before.
+         */
+        after?: string;
+        /**
+         * Return tests created after this test id (newer). Cannot be used with after.
+         */
+        before?: string;
+    };
+    url: '/v1/deliverability/placement-tests';
+};
+
+export type ListPlacementTestsErrors = {
+    /**
+     * Bad request: after and before together, or code invalid_cursor when after or before is not the id of an item in this list
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type ListPlacementTestsError = ListPlacementTestsErrors[keyof ListPlacementTestsErrors];
+
+export type ListPlacementTestsResponses = {
+    /**
+     * A page of tests
+     */
+    200: {
+        object: string;
+        has_more: boolean;
+        data: Array<PlacementTest>;
+        allowance?: PlacementAllowance;
+    };
+};
+
+export type ListPlacementTestsResponse = ListPlacementTestsResponses[keyof ListPlacementTestsResponses];
+
+export type CreatePlacementTestData = {
+    body: {
+        /**
+         * On a verified domain. Optional with a template or broadcast that has one.
+         */
+        from?: string;
+        subject?: string;
+        html?: string;
+        text?: string;
+        reply_to?: string;
+        /**
+         * As on POST /v1/emails. A broadcast is always marketing.
+         */
+        category?: 'marketing' | 'transactional';
+        template?: {
+            /**
+             * Template id or alias
+             */
+            id: string;
+            variables?: {
+                [key: string]: string | number;
+            };
+        };
+        broadcast_id?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/deliverability/placement-tests';
+};
+
+export type CreatePlacementTestErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: Error;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: Error;
+    /**
+     * Payload too large - over a size limit
+     */
+    413: Error;
+    /**
+     * The request is well formed but cannot be carried out in the current state, for example an unpublished template
+     */
+    422: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+    /**
+     * No seed mailboxes are available right now
+     */
+    503: Error;
+};
+
+export type CreatePlacementTestError = CreatePlacementTestErrors[keyof CreatePlacementTestErrors];
+
+export type CreatePlacementTestResponses = {
+    /**
+     * The test started; results are pending
+     */
+    201: PlacementTestDetail;
+};
+
+export type CreatePlacementTestResponse = CreatePlacementTestResponses[keyof CreatePlacementTestResponses];
+
+export type GetPlacementTestData = {
+    body?: never;
+    path: {
+        /**
+         * The test id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/deliverability/placement-tests/{id}';
+};
+
+export type GetPlacementTestErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: Error;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: Error;
+    /**
+     * Resource not found
+     */
+    404: Error;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: Error;
+    /**
+     * Internal server error
+     */
+    500: Error;
+};
+
+export type GetPlacementTestError = GetPlacementTestErrors[keyof GetPlacementTestErrors];
+
+export type GetPlacementTestResponses = {
+    /**
+     * The test and its results
+     */
+    200: PlacementTestDetail;
+};
+
+export type GetPlacementTestResponse = GetPlacementTestResponses[keyof GetPlacementTestResponses];
+
 export type GetDeliverabilityReportData = {
     body?: never;
     path?: never;
@@ -14917,11 +17645,11 @@ export type GetDeliverabilityReportErrors = {
      */
     400: Error;
     /**
-     * Invalid or missing API key
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
      */
     401: Error;
     /**
-     * Forbidden - domain not verified or insufficient permissions
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
      */
     403: Error;
     /**
@@ -14929,7 +17657,7 @@ export type GetDeliverabilityReportErrors = {
      */
     404: Error;
     /**
-     * Rate limit exceeded - retry after the period indicated in the Retry-After header
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
      */
     429: Error;
     /**
@@ -14948,3 +17676,265 @@ export type GetDeliverabilityReportResponses = {
 };
 
 export type GetDeliverabilityReportResponse = GetDeliverabilityReportResponses[keyof GetDeliverabilityReportResponses];
+
+export type ListDmarcDomainsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/dmarc/domains';
+};
+
+export type ListDmarcDomainsErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: DmarcError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: DmarcError;
+    /**
+     * Resource not found
+     */
+    404: DmarcError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: DmarcError;
+    /**
+     * Internal server error
+     */
+    500: DmarcError;
+};
+
+export type ListDmarcDomainsError = ListDmarcDomainsErrors[keyof ListDmarcDomainsErrors];
+
+export type ListDmarcDomainsResponses = {
+    /**
+     * The monitored domains
+     */
+    200: DmarcDomainList;
+};
+
+export type ListDmarcDomainsResponse = ListDmarcDomainsResponses[keyof ListDmarcDomainsResponses];
+
+export type CreateDmarcDomainData = {
+    body: {
+        /**
+         * The domain whose From addresses the reports cover, such as your company domain or a subdomain with its own DMARC record.
+         */
+        domain: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/dmarc/domains';
+};
+
+export type CreateDmarcDomainErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: DmarcError;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: DmarcError;
+    /**
+     * Plan limit reached - upgrade the plan to add more
+     */
+    402: DmarcError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: DmarcError;
+    /**
+     * Resource not found
+     */
+    404: DmarcError;
+    /**
+     * Conflict - the resource already exists or changed meanwhile
+     */
+    409: DmarcError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: DmarcError;
+    /**
+     * Internal server error
+     */
+    500: DmarcError;
+};
+
+export type CreateDmarcDomainError = CreateDmarcDomainErrors[keyof CreateDmarcDomainErrors];
+
+export type CreateDmarcDomainResponses = {
+    /**
+     * The domain is monitored and waits for the DNS change
+     */
+    201: DmarcDomain;
+};
+
+export type CreateDmarcDomainResponse = CreateDmarcDomainResponses[keyof CreateDmarcDomainResponses];
+
+export type DeleteDmarcDomainData = {
+    body?: never;
+    path: {
+        /**
+         * The monitored domain's id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/dmarc/domains/{id}';
+};
+
+export type DeleteDmarcDomainErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: DmarcError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: DmarcError;
+    /**
+     * Resource not found
+     */
+    404: DmarcError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: DmarcError;
+    /**
+     * Internal server error
+     */
+    500: DmarcError;
+};
+
+export type DeleteDmarcDomainError = DeleteDmarcDomainErrors[keyof DeleteDmarcDomainErrors];
+
+export type DeleteDmarcDomainResponses = {
+    /**
+     * Monitoring stopped
+     */
+    200: {
+        object: string;
+        id: string;
+        deleted: boolean;
+    };
+};
+
+export type DeleteDmarcDomainResponse = DeleteDmarcDomainResponses[keyof DeleteDmarcDomainResponses];
+
+export type GetDmarcDomainData = {
+    body?: never;
+    path: {
+        /**
+         * The monitored domain's id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/dmarc/domains/{id}';
+};
+
+export type GetDmarcDomainErrors = {
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: DmarcError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: DmarcError;
+    /**
+     * Resource not found
+     */
+    404: DmarcError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: DmarcError;
+    /**
+     * Internal server error
+     */
+    500: DmarcError;
+};
+
+export type GetDmarcDomainError = GetDmarcDomainErrors[keyof GetDmarcDomainErrors];
+
+export type GetDmarcDomainResponses = {
+    /**
+     * The monitored domain
+     */
+    200: DmarcDomain;
+};
+
+export type GetDmarcDomainResponse = GetDmarcDomainResponses[keyof GetDmarcDomainResponses];
+
+export type ListDmarcDomainSourcesData = {
+    body?: never;
+    path: {
+        /**
+         * The monitored domain's id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * First UTC day, YYYY-MM-DD. Default: 29 days before to.
+         */
+        from?: string;
+        /**
+         * Last UTC day, YYYY-MM-DD. Default: today.
+         */
+        to?: string;
+        /**
+         * Sources per page.
+         */
+        limit?: number;
+        /**
+         * Page number.
+         */
+        page?: number;
+    };
+    url: '/v1/dmarc/domains/{id}/sources';
+};
+
+export type ListDmarcDomainSourcesErrors = {
+    /**
+     * Bad request - check your payload
+     */
+    400: DmarcError;
+    /**
+     * Invalid or missing API key (code invalid_api_key or missing_api_key)
+     */
+    401: DmarcError;
+    /**
+     * Forbidden - domain not verified (code domain_not_verified) or insufficient permissions (code missing_scope or key_restricted)
+     */
+    403: DmarcError;
+    /**
+     * Resource not found
+     */
+    404: DmarcError;
+    /**
+     * Rate limit exceeded - retry after the period in the Retry-After header when present. code says which limit, such as rate_limited
+     */
+    429: DmarcError;
+    /**
+     * Internal server error
+     */
+    500: DmarcError;
+};
+
+export type ListDmarcDomainSourcesError = ListDmarcDomainSourcesErrors[keyof ListDmarcDomainSourcesErrors];
+
+export type ListDmarcDomainSourcesResponses = {
+    /**
+     * A page of sources
+     */
+    200: DmarcSourceList;
+};
+
+export type ListDmarcDomainSourcesResponse = ListDmarcDomainSourcesResponses[keyof ListDmarcDomainSourcesResponses];
