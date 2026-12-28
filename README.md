@@ -99,7 +99,7 @@ Writes are drafts by default: a person reviews them in the dashboard and sends t
 ```bash
 npm install @smtpfast/sdk ai @ai-sdk/openai zod # Vercel AI SDK 7
 npm install @smtpfast/sdk @openai/agents zod      # OpenAI Agents SDK 0.22
-npm install @smtpfast/sdk langchain @langchain/core @langchain/openai # LangChain.js 1
+npm install @smtpfast/sdk langchain @langchain/core @langchain/openai zod # LangChain.js 1
 ```
 
 ```ts
