@@ -1,8 +1,9 @@
 name: Latest agent frameworks
 
 # Every week, the full tests and the type tests against the newest ai,
-# @openai/agents and zod, whatever the lockfile pins, so a release that breaks
-# @smtpfast/sdk/ai or @smtpfast/sdk/openai-agents shows up before users see it.
+# @openai/agents, @langchain/core and zod, whatever the lockfile pins, so a
+# release that breaks @smtpfast/sdk/ai, @smtpfast/sdk/openai-agents or
+# @smtpfast/sdk/langchain shows up before users see it.
 on:
   schedule:
     - cron: "17 5 * * 1"
@@ -26,11 +27,11 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - name: Install the latest ai, @openai/agents and zod
-        run: npm install --no-save --no-audit --no-fund ai@latest @openai/agents@latest zod@latest
+      - name: Install the latest ai, @openai/agents, @langchain/core and zod
+        run: npm install --no-save --no-audit --no-fund ai@latest @openai/agents@latest @langchain/core@latest zod@latest
       - name: Versions under test
         run: |
-          for p in ai @openai/agents zod; do
+          for p in ai @openai/agents @langchain/core zod; do
             echo "$p $(jq -r .version "node_modules/$p/package.json")"
           done | tee -a "$GITHUB_STEP_SUMMARY"
       # tsc covers src and test, so it also checks the expectTypeOf assertions.

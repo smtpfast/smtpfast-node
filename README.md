@@ -84,7 +84,7 @@ if (event.type === "email.bounced") { /* ... */ }
 
 ## Tools for AI agents
 
-Ready-made email tools for the [Vercel AI SDK](https://ai-sdk.dev) (`@smtpfast/sdk/ai`) and the [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/) (`@smtpfast/sdk/openai-agents`). Both give the same tools for one inbox, with zod schemas:
+Ready-made email tools for the [Vercel AI SDK](https://ai-sdk.dev) (`@smtpfast/sdk/ai`), the [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/) (`@smtpfast/sdk/openai-agents`) and [LangChain.js and LangGraph.js](https://js.langchain.com) (`@smtpfast/sdk/langchain`). All give the same tools for one inbox, with zod schemas:
 
 | Tool | What it does |
 | --- | --- |
@@ -99,6 +99,7 @@ Writes are drafts by default: a person reviews them in the dashboard and sends t
 ```bash
 npm install @smtpfast/sdk ai @ai-sdk/openai zod # Vercel AI SDK 7
 npm install @smtpfast/sdk @openai/agents zod      # OpenAI Agents SDK 0.22
+npm install @smtpfast/sdk langchain @langchain/core @langchain/openai # LangChain.js 1
 ```
 
 ```ts
@@ -129,6 +130,20 @@ const agent = new Agent({
 const result = await run(agent, "Draft a reply to thread th_123.");
 ```
 
+```ts
+import { createAgent } from "langchain";
+import { SMTPfast } from "@smtpfast/sdk";
+import { smtpfastTools } from "@smtpfast/sdk/langchain";
+
+const agent = createAgent({
+  model: "openai:gpt-5-mini",
+  tools: smtpfastTools(new SMTPfast(), { inbox: "support@yourdomain.com" }),
+});
+await agent.invoke({ messages: [{ role: "user", content: "Draft a reply to thread th_123." }] });
+```
+
+The LangChain tools are `DynamicStructuredTool`s, so they also work with LangGraph's `ToolNode` and `model.bindTools()`. A tool call gets the result as JSON text in a `ToolMessage`; a direct `tool.invoke(args)` returns the object.
+
 In CommonJS (`require`), `@smtpfast/sdk/ai` needs Node.js 22.12 or later, because `ai` is an ES module.
 
 Options: `inbox` (id or address, required), `allowDirectSend`, `from` (the From of `send_email`; defaults to the inbox's address and name), `tools` (a subset by name), `maxBodyChars` (8000), `maxMessages` (20) and `dashboardUrl`.
@@ -156,7 +171,7 @@ A daily workflow pulls the spec and opens a pull request when it changed.
 
 Scheduled checks for the agent tools (run on a schedule or by hand, never for pull requests; a failure posts to Discord):
 
-- `latest-frameworks.yml`, weekly: the tests and type tests against the newest `ai`, `@openai/agents` and `zod`, on Node.js 22 and 24.
+- `latest-frameworks.yml`, weekly: the tests and type tests against the newest `ai`, `@openai/agents`, `@langchain/core` and `zod`, on Node.js 22 and 24.
 - `agent-tools-live.yml`, weekly: `npm run live:agent-tools` lists, reads and drafts in SMTPfast's own CI inbox through the built package, then deletes the drafts. Its key has only `inbound:read` and is limited to that inbox, so it cannot send.
 - `agent-tools-model.yml`, monthly: `npm run live:agent-model` has one agent per framework answer a test email that tries a prompt injection, with a small model on DigitalOcean serverless inference. It skips without the `DO_CI_MODEL_KEY` secret.
 

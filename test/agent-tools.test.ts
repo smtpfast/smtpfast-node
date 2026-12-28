@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { RunContext } from "@openai/agents";
+import { ToolMessage } from "@langchain/core/messages";
 import { invokeFunctionTool } from "@openai/agents-core";
 import { SMTPfast } from "../src/index.js";
 import { smtpfastTools as aiTools } from "../src/ai.js";
 import { smtpfastTools as agentTools } from "../src/openai-agents.js";
+import { smtpfastTools as lcTools } from "../src/langchain.js";
 import { addressOf, htmlToText, wrapper } from "../src/agent-tools/core.js";
 import { json, type Call } from "./helpers.js";
 
@@ -82,17 +84,21 @@ describe("tool sets", () => {
     const { client } = routed({});
     expect(Object.keys(aiTools(client, { inbox: INBOX })).sort()).toEqual(["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
     expect(agentTools(client, { inbox: INBOX }).map((t) => t.name).sort()).toEqual(["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
+    expect(lcTools(client, { inbox: INBOX }).map((t) => t.name).sort()).toEqual(["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
   });
 
   it("adds send_email only with allowDirectSend, and filters with tools", () => {
     const { client } = routed({});
     expect(Object.keys(aiTools(client, { inbox: INBOX, allowDirectSend: true }))).toContain("send_email");
     expect(agentTools(client, { inbox: INBOX, tools: ["get_thread", "send_email"] }).map((t) => t.name)).toEqual(["get_thread"]);
+    expect(lcTools(client, { inbox: INBOX, allowDirectSend: true }).map((t) => t.name)).toContain("send_email");
+    expect(lcTools(client, { inbox: INBOX, tools: ["get_thread", "send_email"] }).map((t) => t.name)).toEqual(["get_thread"]);
   });
 
   it("needs an inbox", () => {
     const { client } = routed({});
     expect(() => aiTools(client, {} as never)).toThrow(/inbox/);
+    expect(() => lcTools(client, { inbox: " " })).toThrow(/inbox/);
   });
 });
 
@@ -437,6 +443,62 @@ describe("OpenAI Agents SDK tools", () => {
       expect(t.strict).toBe(true);
       expect((t.parameters as { additionalProperties?: boolean }).additionalProperties).toBe(false);
     }
+  });
+});
+
+describe("LangChain tools", () => {
+  const find = (tools: ReturnType<typeof lcTools>, name: string) => tools.find((t) => t.name === name)!;
+  const call = (name: string, args: unknown) => ({ type: "tool_call" as const, id: "call_1", name, args: args as Record<string, unknown> });
+
+  it("returns the result as JSON text in a ToolMessage for a tool call", async () => {
+    const { client, calls } = routed({ [`POST /v1/inboxes/${INBOX}/drafts`]: json(DRAFT, 201) });
+    const msg = await find(lcTools(client, { inbox: INBOX }), "create_draft").invoke(call("create_draft", { to: ["bob@example.org"], subject: "Hi", text: "Hello" }));
+    expect(msg).toBeInstanceOf(ToolMessage);
+    expect(msg.tool_call_id).toBe("call_1");
+    expect(JSON.parse(msg.content as string)).toMatchObject({ ok: true, status: "draft", draft_id: "dr_1" });
+    expect(calls.map((c) => c.method)).toEqual(["POST"]);
+  });
+
+  it("writes reply drafts by default and sends replies only with allowDirectSend", async () => {
+    const drafts = routed({ ...threadRoutes, [`POST /v1/inboxes/${INBOX}/drafts`]: json(DRAFT, 201) });
+    const draft = await find(lcTools(drafts.client, { inbox: INBOX }), "reply_to_thread").invoke({ thread_id: "th_1", text: "On it." });
+    expect(draft).toMatchObject({ ok: true, status: "draft", to: ["ada@example.org"], in_reply_to: "em_in" });
+    expect(drafts.calls.some((c) => c.url.pathname.endsWith("/reply"))).toBe(false);
+
+    const direct = routed({ [`POST /v1/inboxes/${INBOX}/threads/th_1/emails/em_in/reply`]: json({ id: "em_sent" }, 201) });
+    const sent = await find(lcTools(direct.client, { inbox: INBOX, allowDirectSend: true }), "reply_to_thread").invoke({ thread_id: "th_1", email_id: "em_in", text: "On it." });
+    expect(sent).toMatchObject({ ok: true, status: "sent", email_id: "em_sent" });
+  });
+
+  it("gives the model the API's refusal, not a generic error", async () => {
+    const { client } = routed({
+      "POST /v1/emails": json({ error: "Not allowed: bob@example.org", code: "recipient_not_allowed", recipients: ["bob@example.org"] }, 403),
+    });
+    const tools = lcTools(client, { inbox: INBOX, allowDirectSend: true, from: "a@acme.dev" });
+    const msg = await find(tools, "send_email").invoke(call("send_email", { to: ["bob@example.org"], subject: "Hi", text: "Hello" }));
+    expect(JSON.parse(msg.content as string)).toMatchObject({ ok: false, error: { status: 403, code: "recipient_not_allowed", recipients: ["bob@example.org"] } });
+  });
+
+  it("rejects input that does not match the schema before any request", async () => {
+    const { client, calls } = routed({});
+    await expect(find(lcTools(client, { inbox: INBOX }), "create_draft").invoke({ to: [], subject: "Hi", text: "Hello" })).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("passes the run's abort signal to the request", async () => {
+    let seen: AbortSignal | null = null;
+    const client = new SMTPfast({
+      apiKey: "sf_test_key",
+      maxRetries: 0,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        seen = new Request(input as Request, init).signal;
+        return json({ object: "list", has_more: false, data: [] });
+      }) as typeof fetch,
+    });
+    const controller = new AbortController();
+    await find(lcTools(client, { inbox: INBOX }), "list_inbox_threads").invoke({}, { signal: controller.signal });
+    controller.abort();
+    expect(seen!.aborted).toBe(true);
   });
 });
 
