@@ -5,6 +5,9 @@ import { Agent, type Tool as AgentTool } from "@openai/agents";
 import { SMTPfast } from "../src/index.js";
 import { smtpfastTools as aiTools, type SMTPfastToolsOptions } from "../src/ai.js";
 import { smtpfastTools as agentTools } from "../src/openai-agents.js";
+import { smtpfastTools as lcTools } from "../src/langchain.js";
+import type { StructuredToolInterface } from "@langchain/core/tools";
+import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 import { json } from "./helpers.js";
 
 const usage = {
@@ -69,5 +72,18 @@ describe("OpenAI Agents SDK", () => {
     expectTypeOf(tools).toMatchTypeOf<AgentTool[]>();
     const agent = new Agent({ name: "Support", instructions: "Answer support email.", tools });
     expect(agent.tools.map((t) => t.name)).toEqual(["send_email", "create_draft", "list_inbox_threads", "get_thread", "reply_to_thread"]);
+  });
+});
+
+describe("LangChain", () => {
+  it("gives structured tools that bind to a chat model as JSON schemas", () => {
+    const client = new SMTPfast({ apiKey: "sf_test_key" });
+    const tools = lcTools(client, { inbox: "support@acme.dev" });
+    expectTypeOf(tools).toMatchTypeOf<StructuredToolInterface[]>();
+    const defs = tools.map((t) => convertToOpenAITool(t).function);
+    expect(defs.map((d) => d.name)).toEqual(["create_draft", "list_inbox_threads", "get_thread", "reply_to_thread"]);
+    const reply = defs.find((d) => d.name === "reply_to_thread")!.parameters as { required?: string[]; properties: Record<string, unknown> };
+    expect(reply.required?.sort()).toEqual(["text", "thread_id"]);
+    expect(Object.keys(reply.properties).sort()).toEqual(["email_id", "html", "text", "thread_id"]);
   });
 });

@@ -37,6 +37,16 @@
         "types": "./dist/openai-agents.d.cts",
         "default": "./dist/openai-agents.cjs"
       }
+    },
+    "./langchain": {
+      "import": {
+        "types": "./dist/langchain.d.ts",
+        "default": "./dist/langchain.js"
+      },
+      "require": {
+        "types": "./dist/langchain.d.cts",
+        "default": "./dist/langchain.cjs"
+      }
     }
   },
   "files": [
@@ -59,6 +69,7 @@
     "sdk",
     "ai-sdk",
     "openai-agents",
+    "langchain",
     "ai-agents"
   ],
   "scripts": {
@@ -72,11 +83,15 @@
     "live:agent-model": "node scripts/live/agent-model.mjs"
   },
   "peerDependencies": {
+    "@langchain/core": "^1.5.0",
     "@openai/agents": "^0.22.0",
     "ai": "^7.0.0",
     "zod": "^4.1.8"
   },
   "peerDependenciesMeta": {
+    "@langchain/core": {
+      "optional": true
+    },
     "@openai/agents": {
       "optional": true
     },
@@ -90,6 +105,7 @@
   "devDependencies": {
     "@ai-sdk/openai": "4.0.125",
     "@hey-api/openapi-ts": "0.99.0",
+    "@langchain/core": "1.5.7",
     "@openai/agents": "0.22.0",
     "@types/node": "^26.6.4",
     "ai": "7.0.184",

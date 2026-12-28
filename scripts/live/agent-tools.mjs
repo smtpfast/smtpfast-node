@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { SMTPfast } from "@smtpfast/sdk";
 import { smtpfastTools as aiTools } from "@smtpfast/sdk/ai";
 import { smtpfastTools as agentTools } from "@smtpfast/sdk/openai-agents";
+import { smtpfastTools as lcTools } from "@smtpfast/sdk/langchain";
 import { ADDRESS, CI_MARKER, checkBlocks, deleteDrafts, outsideBlocks } from "./shared.mjs";
 
 const key = process.env.SMTPFAST_AGENT_CI_KEY;
@@ -39,6 +40,15 @@ let thread;
 await step("draft mode offers no send tool", async () => {
   assert.deepEqual(Object.keys(tools).sort(), ["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
   assert.deepEqual(agentTools(client, { inbox }).map((t) => t.name).sort(), ["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
+  assert.deepEqual(lcTools(client, { inbox }).map((t) => t.name).sort(), ["create_draft", "get_thread", "list_inbox_threads", "reply_to_thread"]);
+});
+
+await step("LangChain tool call returns JSON text", async () => {
+  const list = lcTools(client, { inbox, tools: ["list_inbox_threads"] })[0];
+  const msg = await list.invoke({ type: "tool_call", id: "live-check", name: "list_inbox_threads", args: { limit: 1 } });
+  const out = JSON.parse(msg.content);
+  assert.equal(out.ok, true, JSON.stringify(out.error));
+  assert.match(out.security_note, /untrusted_email_content/);
 });
 
 await step("list_inbox_threads", async () => {
